@@ -95,6 +95,7 @@ export class IntegerSet extends AsnArray<number> {
  *   digest                      [5] EXPLICIT SET OF INTEGER OPTIONAL,
  *   padding                     [6] EXPLICIT SET OF INTEGER OPTIONAL,
  *   ecCurve                     [10] EXPLICIT INTEGER OPTIONAL,
+ *   mlDsaVariant                [11] EXPLICIT INTEGER OPTIONAL, # version 500
  *   rsaPublicExponent           [200] EXPLICIT INTEGER OPTIONAL,
  *   mgfDigest                   [203] EXPLICIT SET OF INTEGER OPTIONAL,
  *   rollbackResistance          [303] EXPLICIT NULL OPTIONAL, # KM4
@@ -177,6 +178,13 @@ export class AuthorizationList {
     optional: true,
   })
   public ecCurve?: number;
+
+  @AsnProp({
+    context: 11,
+    type: AsnPropTypes.Integer,
+    optional: true,
+  })
+  public mlDsaVariant?: number;
 
   @AsnProp({
     context: 200,
@@ -468,6 +476,7 @@ export enum Version {
   keyMint2 = 200,
   keyMint3 = 300,
   keyMint4 = 400,
+  keyMint5 = 500,
 }
 
 /**
@@ -517,11 +526,11 @@ export class KeyDescription {
 }
 
 /**
- * Implements ASN.1 structure for KeyMint key description (v300 and v400).
+ * Implements ASN.1 structure for KeyMint key description (v300, v400 and v500).
  *
  * ```asn
  * KeyDescription ::= SEQUENCE {
- *   attestationVersion         INTEGER, # versions 300 and 400
+ *   attestationVersion         INTEGER, # versions 300, 400 and 500
  *   attestationSecurityLevel   SecurityLevel,
  *   keyMintVersion             INTEGER,
  *   keyMintSecurityLevel       SecurityLevel,

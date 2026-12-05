@@ -36,6 +36,38 @@ describe("Android", () => {
     });
   });
 
+  describe("KeyMintKeyDescription", () => {
+    it("parses and serializes mlDsaVariant", () => {
+      const keyDescription = new android.KeyMintKeyDescription({
+        attestationVersion: android.Version.keyMint5,
+        attestationSecurityLevel: android.SecurityLevel.trustedEnvironment,
+        keyMintVersion: android.Version.keyMint5,
+        keyMintSecurityLevel: android.SecurityLevel.trustedEnvironment,
+        attestationChallenge: new OctetString(new Uint8Array([1, 2, 3, 4])),
+        hardwareEnforced: new android.AuthorizationList({
+          purpose: new android.IntegerSet([2]),
+          algorithm: 4,
+          mlDsaVariant: 2,
+          origin: 0,
+        }),
+      });
+
+      const der = AsnConvert.serialize(keyDescription);
+
+      const parsed = AsnConvert.parse(der, android.KeyMintKeyDescription);
+
+      expect(parsed.attestationVersion).toBe(500);
+      expect(parsed.hardwareEnforced.algorithm).toBe(4);
+      expect(parsed.hardwareEnforced.mlDsaVariant).toBe(2);
+      expect(parsed.hardwareEnforced.origin).toBe(0);
+      expect(parsed.softwareEnforced.mlDsaVariant).toBeUndefined();
+      expect(Buffer.from(AsnConvert.serialize(parsed)).toString("hex")).toBe(Buffer.from(der).toString("hex"));
+
+      // Context tag [11] holds INTEGER 2, between algorithm [2] and origin [702].
+      expect(Buffer.from(der).toString("hex")).toContain("ab03020102");
+    });
+  });
+
   describe("NonStandardKeyDescription", () => {
     it("parse", () => {
       const hex =
