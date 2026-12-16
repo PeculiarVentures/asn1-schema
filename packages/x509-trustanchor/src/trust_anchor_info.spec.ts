@@ -1,11 +1,7 @@
-import {
-  AlgorithmIdentifier, KeyIdentifier, SubjectPublicKeyInfo,
-} from "@peculiar/asn1-x509";
+import { AlgorithmIdentifier, KeyIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import { AsnConvert, AsnParser } from "@peculiar/asn1-schema";
 import { hex } from "@peculiar/utils/encoding";
-import {
-  describe, expect, it,
-} from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { TrustAnchorInfo } from "./trust_anchor_info";
 
