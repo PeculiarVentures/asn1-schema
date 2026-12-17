@@ -86,9 +86,9 @@ const keyDescription = new KeyDescription({
 
 // KeyMint KeyDescription (works for v300, v400 and v500)
 const keyMintDescription = new KeyMintKeyDescription({
-  attestationVersion: android.Version.keyMint4, // Use Version.keyMint3 for v300, Version.keyMint5 for v500
+  attestationVersion: android.Version.keyMint5,
   attestationSecurityLevel: android.SecurityLevel.software,
-  keyMintVersion: 1,
+  keyMintVersion: android.Version.keyMint5,
   keyMintSecurityLevel: android.SecurityLevel.trustedEnvironment,
   attestationChallenge: new OctetString(Buffer.from("challenge-data", "utf8")),
   uniqueId: new OctetString(Buffer.from("unique-id-data", "utf8")),
