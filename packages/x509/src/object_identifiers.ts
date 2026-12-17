@@ -41,6 +41,14 @@ export const id_kp = `${id_pkix}.3`;
  */
 export const id_ad = `${id_pkix}.48`;
 
+/**
+ * ```asn1
+ * id-on OBJECT IDENTIFIER ::= { id-pkix 8 }
+ *         -- arc for other name forms
+ * ```
+ */
+export const id_on = `${id_pkix}.8`;
+
 // -- policyQualifierIds for Internet policy qualifiers
 
 /**
@@ -110,3 +118,10 @@ export const id_ce = "2.5.29";
  * @see {@link https://www.rfc-editor.org/rfc/rfc9925.html | RFC 9925}
  */
 export const id_alg_unsigned = "1.3.6.1.5.5.7.6.36";
+
+/**
+ * ```asn1
+ * id-on-SmtpUTF8Mailbox OBJECT IDENTIFIER ::= { id-on 9 }
+ * ```
+ */
+export const id_on_SmtpUTF8Mailbox = `${id_on}.9`;
