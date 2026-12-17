@@ -15,6 +15,7 @@ export * from "./invalidity_date";
 export * from "./issuer_alternative_name";
 export * from "./key_usage";
 export * from "./name_constraints";
+export * from "./no_rev_avail";
 export * from "./policy_constraints";
 export * from "./policy_mappings";
 export * from "./subject_alternative_name";

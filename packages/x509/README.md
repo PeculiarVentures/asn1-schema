@@ -34,4 +34,5 @@ v3 is ESM-only and requires Node.js `^20.19.0 || >=22.12.0` (was `>=14`). Common
 ## Specifications
 
 - [RFC 5280: Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile](https://datatracker.ietf.org/doc/html/rfc5280)
+- [RFC 9608: No Revocation Available for X.509 Public Key Certificates](https://datatracker.ietf.org/doc/html/rfc9608)
 - [EntrustVersionInfo extension reference](http://ftp.gnome.org/mirror/archive/ftp.sunet.se/pub/security/dfnpca/docs/misc/Entrust/directory.pdf)
