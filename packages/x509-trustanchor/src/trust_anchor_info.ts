@@ -65,6 +65,7 @@ export class TrustAnchorInfo {
   @AsnProp({
     type: AsnPropTypes.Utf8String,
     context: 2,
+    implicit: true,
     optional: true,
   })
   public taTitleLangTag?: string;
