@@ -42,14 +42,12 @@ export class EDIPartyName {
     type: DirectoryString,
     optional: true,
     context: 0,
-    implicit: true,
   })
   public nameAssigner?: DirectoryString;
 
   @AsnProp({
     type: DirectoryString,
     context: 1,
-    implicit: true,
   })
   public partyName = new DirectoryString();
 
@@ -112,6 +110,7 @@ export class GeneralName {
   @AsnProp({
     type: EDIPartyName,
     context: 5,
+    implicit: true,
   })
   public ediPartyName?: EDIPartyName;
 
