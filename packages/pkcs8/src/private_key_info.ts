@@ -23,7 +23,7 @@ export class PrivateKey extends OctetString {}
  * ```
  */
 @AsnType({
-  type: AsnTypeTypes.Sequence,
+  type: AsnTypeTypes.Set,
   itemType: Attribute,
 })
 export class Attributes extends AsnArray<Attribute> {
