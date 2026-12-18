@@ -7,7 +7,7 @@ import { Attribute } from "@peculiar/asn1-x509";
  * ```
  */
 @AsnType({
-  type: AsnTypeTypes.Sequence,
+  type: AsnTypeTypes.Set,
   itemType: Attribute,
 })
 export class Attributes extends AsnArray<Attribute> {
