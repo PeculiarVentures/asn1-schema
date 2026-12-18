@@ -65,7 +65,7 @@ export class NonStandardAuthorizationList extends AsnArray<NonStandardAuthorizat
  *
  * ```asn
  * KeyDescription ::= SEQUENCE {
- *   attestationVersion         INTEGER, # versions 1, 2, 3, 4, 100, 200, 300, and 400
+ *   attestationVersion         INTEGER, # versions 1, 2, 3, 4, 100, 200, 300, 400, and 500
  *   attestationSecurityLevel   SecurityLevel,
  *   keymasterVersion/keyMintVersion INTEGER,
  *   keymasterSecurityLevel/keyMintSecurityLevel SecurityLevel,
@@ -133,7 +133,7 @@ export class NonStandardKeyDescription {
 }
 
 /**
- * New class for v300 and v400 KeyMint non-standard key description.
+ * New class for v300, v400 and v500 KeyMint non-standard key description.
  * This uses the same underlying structure as NonStandardKeyDescription,
  * but with renamed properties to match the updated specification.
  */

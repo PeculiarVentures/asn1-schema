@@ -41,7 +41,7 @@ v3 is ESM-only and requires Node.js `^20.19.0 || >=22.12.0` (was `>=14`). Common
 
 The `KeyDescription` class in this library represents the ASN.1 schema for the Android Keystore Key Description structure. However, in practice, there are cases where the `AuthorizationList` fields in the `softwareEnforced` and `teeEnforced` fields are not strictly ordered, which can lead to ASN.1 structure reading errors.
 
-Starting with version 300, the schema has been updated to use `keyMintVersion` instead of `keymasterVersion`, `keyMintSecurityLevel` instead of `keymasterSecurityLevel`, and `hardwareEnforced` instead of `teeEnforced`. To support this, we've added the `KeyMintKeyDescription` class which works for both v300 and v400.
+Starting with version 300, the schema has been updated to use `keyMintVersion` instead of `keymasterVersion`, `keyMintSecurityLevel` instead of `keymasterSecurityLevel`, and `hardwareEnforced` instead of `teeEnforced`. To support this, we've added the `KeyMintKeyDescription` class which works for v300, v400 and v500.
 
 To address the non-strict ordering issue, this library provides `NonStandardKeyDescription` and `NonStandardKeyMintKeyDescription` classes that can read such structures. However, when creating extensions, it is recommended to use `KeyDescription` or `KeyMintKeyDescription`, as they guarantee the order of object fields according to the specification.
 
@@ -84,11 +84,11 @@ const keyDescription = new KeyDescription({
   }),
 });
 
-// KeyMint KeyDescription (works for both v300 and v400)
+// KeyMint KeyDescription (works for v300, v400 and v500)
 const keyMintDescription = new KeyMintKeyDescription({
-  attestationVersion: android.Version.keyMint4, // Use Version.keyMint3 for v300
+  attestationVersion: android.Version.keyMint5,
   attestationSecurityLevel: android.SecurityLevel.software,
-  keyMintVersion: 1,
+  keyMintVersion: android.Version.keyMint5,
   keyMintSecurityLevel: android.SecurityLevel.trustedEnvironment,
   attestationChallenge: new OctetString(Buffer.from("challenge-data", "utf8")),
   uniqueId: new OctetString(Buffer.from("unique-id-data", "utf8")),
@@ -99,6 +99,7 @@ const keyMintDescription = new KeyMintKeyDescription({
     purpose: new android.IntegerSet([1, 2]),
     algorithm: 3, // EC
     keySize: 256,
+    // v500 also reports mlDsaVariant for ML-DSA keys
     attestationIdSecondImei: new OctetString(Buffer.from("second-imei", "utf8")),
     moduleHash: new OctetString(Buffer.from("module-hash-value", "utf8")), // Available in v400
     rootOfTrust: new android.RootOfTrust({
@@ -119,7 +120,7 @@ Example of reading a non-standard KeyDescription:
 ```typescript
 // Parse with appropriate class based on version
 const keyDescription = AsnConvert.parse(raw, NonStandardKeyDescription);
-const keyMintDescription = AsnConvert.parse(rawKeyMint, NonStandardKeyMintKeyDescription); // Works for both v300 and v400
+const keyMintDescription = AsnConvert.parse(rawKeyMint, NonStandardKeyMintKeyDescription); // Works for v300, v400 and v500
 
 // All versions support both old and new property names
 console.log(keyMintDescription.keyMintVersion); // 1
