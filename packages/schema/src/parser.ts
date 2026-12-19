@@ -252,6 +252,30 @@ export class AsnParser {
   }
 
   /**
+   * Checks that every item of a SEQUENCE OF / SET OF has the tag of the declared primitive type
+   *
+   * Compares tags instead of asn1js classes: `Enumerated` extends `Integer`, and `GeneralizedTime` extends `UTCTime`.
+   */
+  private static assertItemTypes(items: asn1js.AsnType[], itemType: AsnPropTypes): void {
+    if (itemType === AsnPropTypes.Any) {
+      return;
+    }
+
+    const typeName = AsnPropTypes[itemType];
+    const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[typeName];
+    if (!Asn1Type) {
+      throw new Error(`Cannot get '${typeName}' class from asn1js module`);
+    }
+
+    const { tagClass, tagNumber } = new Asn1Type().idBlock;
+    for (const [index, item] of items.entries()) {
+      if (item.idBlock.tagClass !== tagClass || item.idBlock.tagNumber !== tagNumber) {
+        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${typeName}.`);
+      }
+    }
+  }
+
+  /**
    * Handles array types
    */
   private static handleArrayTypes(
@@ -273,7 +297,10 @@ export class AsnParser {
         throw new Error(`Cannot get default converter for array item of ${target.name} ASN1 schema`);
       }
 
-      return (target as any).from(asn1Schema.valueBlock.value as asn1js.AsnType[], (element: asn1js.AsnType) => converter.fromASN(element));
+      const items = asn1Schema.valueBlock.value as asn1js.AsnType[];
+      this.assertItemTypes(items, itemType);
+
+      return (target as any).from(items, (element: asn1js.AsnType) => converter.fromASN(element));
     } else {
       return (target as any).from(asn1Schema.valueBlock.value as asn1js.AsnType[], (element: asn1js.AsnType) => this.fromASN(element, itemType, options));
     }
@@ -356,6 +383,10 @@ export class AsnParser {
         throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
       }
       const value = newItemAsn.result.valueBlock.value as asn1js.AsnType[];
+      // The schema of an IMPLICIT repeated field doesn't describe its items, so compareSchema doesn't check them
+      if (typeof schemaItem.type === "number") {
+        this.assertItemTypes(value, schemaItem.type);
+      }
       return Array.from(value, (element) => converter.fromASN(element));
     } else {
       return Array.from(asn1SchemaValue as unknown as asn1js.AsnType[], (element) => converter.fromASN(element));
