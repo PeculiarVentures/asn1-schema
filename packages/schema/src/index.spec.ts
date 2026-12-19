@@ -866,6 +866,93 @@ describe("Test", () => {
     });
   });
 
+  describe("Empty and absent repeated fields", () => {
+    class Item {
+      @src.AsnProp({ type: src.AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    describe.each([
+      ["INTEGER", src.AsnPropTypes.Integer],
+      ["a structure", Item],
+    ] as const)("items of type %s", (_type, type) => {
+      describe.each([
+        ["SEQUENCE OF", { repeated: "sequence" }, "30023000"],
+        ["SET OF", { repeated: "set" }, "30023100"],
+        ["[0] EXPLICIT SEQUENCE OF", { repeated: "sequence", context: 0 }, "3004a0023000"],
+        ["[0] IMPLICIT SEQUENCE OF", { repeated: "sequence", context: 0, implicit: true }, "3002a000"],
+        ["[0] IMPLICIT SET OF", { repeated: "set", context: 0, implicit: true }, "3002a000"],
+      ] as const)("%s", (_field, params, hex) => {
+        class Optional {
+          @src.AsnProp({ type, ...params, optional: true })
+          public items?: unknown[];
+        }
+
+        class Required {
+          @src.AsnProp({ type, ...params })
+          public items!: unknown[];
+        }
+
+        it.each([
+          ["OPTIONAL", Optional],
+          ["required", Required],
+        ])("parses an empty %s field as an empty array and serializes it back", (_presence, cls) => {
+          const obj = src.AsnParser.parse(Buffer.from(hex, "hex"), cls);
+
+          expect(obj.items).toEqual([]);
+          assertBuffer(Buffer.from(src.AsnSerializer.serialize(obj)), Buffer.from(hex, "hex"));
+        });
+
+        it("leaves an absent OPTIONAL field undefined", () => {
+          const obj = src.AsnParser.parse(Buffer.from("3000", "hex"), Optional);
+
+          expect(obj.items).toBeUndefined();
+        });
+      });
+    });
+
+    it("parses an empty repeated alternative of a CHOICE", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class Test {
+        @src.AsnProp({ type: Item, repeated: "sequence", context: 0 })
+        public first?: Item[];
+
+        @src.AsnProp({ type: Item, repeated: "sequence", context: 1 })
+        public second?: Item[];
+      }
+
+      const obj = src.AsnParser.parse(Buffer.from("a1023000", "hex"), Test);
+
+      expect(obj.first).toBeUndefined();
+      expect(obj.second).toEqual([]);
+    });
+
+    it("doesn't assign items of the next field to an absent OPTIONAL field", () => {
+      class Pair {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer })
+        public id = 0;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Utf8String })
+        public name = "";
+      }
+
+      class Test {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer, repeated: "sequence", optional: true })
+        public items?: number[];
+
+        @src.AsnProp({ type: Pair })
+        public pair = new Pair();
+      }
+
+      // The INTEGER of `pair` matches the item type of `items`, the UTF8String doesn't
+      const obj = src.AsnParser.parse(Buffer.from("300830060201050c0161", "hex"), Test);
+
+      expect(obj.items).toBeUndefined();
+      expect(obj.pair.id).toBe(5);
+      expect(obj.pair.name).toBe("a");
+    });
+  });
+
   describe("Repeated SET using AsnType decorator", () => {
     @src.AsnType({
       type: src.AsnTypeTypes.Set,

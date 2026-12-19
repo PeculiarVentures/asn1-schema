@@ -111,11 +111,11 @@ export class AsnSchemaStorage {
       if (item.repeated) {
         asn1Item.name = ""; // erase name for repeated items
         const Container = item.repeated === "set" ? asn1js.Set : asn1js.Sequence;
+        // Name the container, not `Repeated`: compareSchema doesn't assign a named `Repeated` when there are no items
         asn1Item = new Container({
-          name: "",
+          name,
           value: [
             new asn1js.Repeated({
-              name,
               value: asn1Item,
             }),
           ],
@@ -139,13 +139,12 @@ export class AsnSchemaStorage {
             );
           } else {
             this.cache(item.type);
-            const isRepeated = !!item.repeated;
-            let value = !isRepeated ? this.get(item.type, true).schema : asn1Item;
+            let value = !item.repeated ? this.get(item.type, true).schema : asn1Item;
 
             value = "valueBlock" in value ? (value as asn1js.Sequence).valueBlock.value : (value as any).value;
             asn1Value.push(
               new asn1js.Constructed({
-                name: !isRepeated ? name : "",
+                name,
                 optional,
                 idBlock: {
                   tagClass: 3,
