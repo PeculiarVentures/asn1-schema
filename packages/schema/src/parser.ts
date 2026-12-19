@@ -403,8 +403,18 @@ export class AsnParser {
       this.assertItemTypes(value, schemaItem.type);
       return Array.from(value, (element) => converter.fromASN(element));
     } else {
-      return Array.from(asn1SchemaValue as unknown as asn1js.AsnType[], (element) => converter.fromASN(element));
+      return Array.from(this.getRepeatedItems(asn1SchemaValue), (element) => converter.fromASN(element));
     }
+  }
+
+  /**
+   * Returns the items of the SEQUENCE OF / SET OF container of a repeated field
+   */
+  private static getRepeatedItems(asn1SchemaValue: asn1js.AsnType): asn1js.AsnType[] {
+    if (!("value" in asn1SchemaValue.valueBlock && Array.isArray(asn1SchemaValue.valueBlock.value))) {
+      throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
+    }
+    return asn1SchemaValue.valueBlock.value as asn1js.AsnType[];
   }
 
   /**
@@ -460,10 +470,7 @@ export class AsnParser {
     options?: IAsnParseOptions,
   ): unknown {
     if (schemaItem.repeated) {
-      if (!Array.isArray(asn1SchemaValue)) {
-        throw new Error("Cannot get list of items from the ASN.1 parsed value. ASN.1 value should be iterable.");
-      }
-      return Array.from(asn1SchemaValue, (element: asn1js.AsnType) => this.fromASN(element, schemaItemType, options));
+      return Array.from(this.getRepeatedItems(asn1SchemaValue), (element) => this.fromASN(element, schemaItemType, options));
     } else {
       const valueToProcess = this.handleImplicitTagging(asn1SchemaValue, schemaItem, schemaItemType);
 
