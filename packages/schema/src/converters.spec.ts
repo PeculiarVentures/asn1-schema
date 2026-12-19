@@ -1,6 +1,17 @@
 import * as asn1js from "asn1js";
-import { describe, expect, it } from "vitest";
-import { AsnAnyConverter, AsnConstructedOctetStringConverter, AsnConvert, AsnGeneralizedTimeConverter, AsnIntegerConverter, AsnProp, AsnPropTypes, AsnUTCTimeConverter, OctetString } from "./index";
+import { assert, describe, expect, it } from "vitest";
+import {
+  AsnAnyConverter,
+  AsnConstructedOctetStringConverter,
+  AsnConvert,
+  AsnEnumeratedConverter,
+  AsnGeneralizedTimeConverter,
+  AsnIntegerConverter,
+  AsnProp,
+  AsnPropTypes,
+  AsnUTCTimeConverter,
+  OctetString,
+} from "./index";
 
 describe("converters", () => {
   describe("Integer", () => {
@@ -144,6 +155,43 @@ describe("converters", () => {
     ] as const)("preserves numeric coercion for runtime input %s", (value, hex) => {
       const asn = AsnIntegerConverter.toASN(value as unknown as number);
       expect(Buffer.from(asn.toBER()).toString("hex")).toBe(hex);
+    });
+  });
+
+  describe("Enumerated", () => {
+    // asn1js leaves valueDec at 0 for contents of four octets or more.
+    it.each([
+      [0, "0a0100"],
+      [-1, "0a01ff"],
+      [8388607, "0a037fffff"],
+      [8388608, "0a0400800000"],
+      [-8388609, "0a04ff7fffff"],
+      [Number.MAX_SAFE_INTEGER, "0a071fffffffffffff"],
+      [Number.MIN_SAFE_INTEGER, "0a07e0000000000001"],
+    ])("converts %s", (value, hex) => {
+      const { result } = asn1js.fromBER(Buffer.from(hex, "hex"));
+
+      assert.instanceOf(result, asn1js.Enumerated);
+      expect(AsnEnumeratedConverter.fromASN(result)).toBe(value);
+      expect(Buffer.from(AsnEnumeratedConverter.toASN(value).toBER()).toString("hex")).toBe(hex);
+    });
+
+    it("reads a small value padded to four octets", () => {
+      const { result } = asn1js.fromBER(Buffer.from("0a0400000001", "hex"));
+
+      assert.instanceOf(result, asn1js.Enumerated);
+      expect(AsnEnumeratedConverter.fromASN(result)).toBe(1);
+    });
+
+    it.each([
+      ["2^53", "0a0720000000000000"],
+      ["-2^53", "0a07e0000000000000"],
+      ["2^64 + 4", "0a09010000000000000004"],
+    ])("rejects %s outside the safe integer range", (_, hex) => {
+      const { result } = asn1js.fromBER(Buffer.from(hex, "hex"));
+
+      assert.instanceOf(result, asn1js.Enumerated);
+      expect(() => AsnEnumeratedConverter.fromASN(result)).toThrow(RangeError);
     });
   });
 
