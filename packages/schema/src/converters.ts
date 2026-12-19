@@ -53,7 +53,14 @@ export const AsnIntegerConverter: IAsnConverter<IntegerConverterType, asn1js.Int
  * ASN.1 ENUMERATED converter
  */
 export const AsnEnumeratedConverter: IAsnConverter<number, asn1js.Enumerated> = {
-  fromASN: (value: asn1js.Enumerated) => value.valueBlock.valueDec,
+  fromASN: (value: asn1js.Enumerated) => {
+    // valueDec is 0 for contents of four octets or more, read the exact value instead.
+    const numeric = Number(value.toBigInt());
+    if (!Number.isSafeInteger(numeric)) {
+      throw new RangeError("ENUMERATED value is outside the safe integer range");
+    }
+    return numeric;
+  },
   toASN: (value: number) => new asn1js.Enumerated({ value }),
 };
 
