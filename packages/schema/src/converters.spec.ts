@@ -204,9 +204,9 @@ describe("converters", () => {
       const toBigInt = vi.spyOn(asn1js.Enumerated.prototype, "toBigInt");
       const { result } = asn1js.fromBER(Buffer.from(hex, "hex"));
 
-      expect(toBigInt).not.toHaveBeenCalled();
       assert.instanceOf(result, asn1js.Enumerated);
       expect(() => AsnEnumeratedConverter.fromASN(result)).toThrow(RangeError);
+      expect(toBigInt).not.toHaveBeenCalled();
     });
   });
 
