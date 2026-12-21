@@ -252,6 +252,44 @@ export class AsnParser {
   }
 
   /**
+   * Returns the asn1js class of a primitive type
+   */
+  private static getAsn1Type(type: AsnPropTypes): new () => asn1js.AsnType {
+    const typeName = AsnPropTypes[type];
+    const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[typeName];
+    if (!Asn1Type) {
+      throw new Error(`Cannot get '${typeName}' class from asn1js module`);
+    }
+    return Asn1Type;
+  }
+
+  /**
+   * Checks that every item of a SEQUENCE OF / SET OF has the tag of the declared type
+   *
+   * Compares tags instead of asn1js classes: `Enumerated` extends `Integer`, and `GeneralizedTime` extends `UTCTime`.
+   */
+  private static assertItemTypes(items: asn1js.AsnType[], itemType: AsnPropTypes | IAsnConvertibleConstructor): void {
+    if (itemType === AsnPropTypes.Any || items.length === 0) {
+      return;
+    }
+
+    const isPrimitive = typeof itemType === "number";
+    const itemSchema = isPrimitive ? new (this.getAsn1Type(itemType))() : new itemType().toSchema("");
+    const itemName = isPrimitive ? AsnPropTypes[itemType] : itemType.name;
+
+    if (!("idBlock" in itemSchema)) {
+      return; // ANY and CHOICE schemas don't have their own tag
+    }
+
+    const { tagClass, tagNumber } = itemSchema.idBlock;
+    for (const [index, item] of items.entries()) {
+      if (item.idBlock.tagClass !== tagClass || item.idBlock.tagNumber !== tagNumber) {
+        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${itemName}.`);
+      }
+    }
+  }
+
+  /**
    * Handles array types
    */
   private static handleArrayTypes(
@@ -266,16 +304,21 @@ export class AsnParser {
       throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
     }
 
-    const itemType = schema.itemType;
+    const items = asn1Schema.valueBlock.value as asn1js.AsnType[];
+    const itemType: AsnPropTypes | IEmptyConstructor = schema.itemType;
+    if (typeof itemType === "number" || isConvertible(itemType)) {
+      this.assertItemTypes(items, itemType);
+    }
+
     if (typeof itemType === "number") {
       const converter = converters.defaultConverter(itemType);
       if (!converter) {
         throw new Error(`Cannot get default converter for array item of ${target.name} ASN1 schema`);
       }
 
-      return (target as any).from(asn1Schema.valueBlock.value as asn1js.AsnType[], (element: asn1js.AsnType) => converter.fromASN(element));
+      return (target as any).from(items, (element: asn1js.AsnType) => converter.fromASN(element));
     } else {
-      return (target as any).from(asn1Schema.valueBlock.value as asn1js.AsnType[], (element: asn1js.AsnType) => this.fromASN(element, itemType, options));
+      return (target as any).from(items, (element: asn1js.AsnType) => this.fromASN(element, itemType, options));
     }
   }
 
@@ -356,6 +399,8 @@ export class AsnParser {
         throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
       }
       const value = newItemAsn.result.valueBlock.value as asn1js.AsnType[];
+      // The schema of an IMPLICIT repeated field doesn't describe its items, so compareSchema doesn't check them
+      this.assertItemTypes(value, schemaItem.type);
       return Array.from(value, (element) => converter.fromASN(element));
     } else {
       return Array.from(asn1SchemaValue as unknown as asn1js.AsnType[], (element) => converter.fromASN(element));
@@ -380,11 +425,8 @@ export class AsnParser {
       if (isConvertible(schemaItemType)) {
         newItem = new (schemaItemType as unknown as IAsnConvertibleConstructor)().toSchema("");
       } else {
-        const Asn1TypeName = AsnPropTypes[schemaItemType as number];
-        const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[Asn1TypeName];
-        if (!Asn1Type) {
-          throw new Error(`Cannot get '${Asn1TypeName}' class from asn1js module`);
-        }
+        const Asn1Type = this.getAsn1Type(schemaItemType as AsnPropTypes);
+
         newItem = new Asn1Type();
       }
       newItem.valueBlock = value.valueBlock;
