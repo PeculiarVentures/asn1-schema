@@ -225,4 +225,49 @@ describe("Parser", () => {
       });
     });
   });
+
+  describe("IMPLICIT primitive with invalid contents", () => {
+    class Test {
+      @src.AsnProp({ type: src.AsnPropTypes.ObjectIdentifier, context: 0, implicit: true, optional: true })
+      public oid?: string;
+
+      @src.AsnProp({ type: src.AsnPropTypes.BitString, context: 1, implicit: true, optional: true })
+      public bits?: ArrayBuffer;
+
+      @src.AsnProp({ type: src.AsnPropTypes.Null, context: 2, implicit: true, optional: true })
+      public empty?: null;
+    }
+
+    it("parses valid contents", () => {
+      expect(src.AsnParser.parse(Buffer.from("300480022a03", "hex"), Test).oid).toBe("1.2.3");
+      expect(src.AsnParser.parse(Buffer.from("300481020640", "hex"), Test).bits).toEqual(new Uint8Array([0x40]).buffer);
+      expect(src.AsnParser.parse(Buffer.from("30028200", "hex"), Test).empty).toBeNull();
+    });
+
+    it("rejects an OBJECT IDENTIFIER with a truncated arc", () => {
+      // 0x80 announces another byte, but there is none
+      expect(() => src.AsnParser.parse(Buffer.from("3003800180", "hex"), Test)).toThrow("Cannot parse the IMPLICIT ObjectIdentifier value");
+    });
+
+    it("rejects a BIT STRING with more than 7 unused bits", () => {
+      // The first byte (0x09) is the number of unused bits
+      expect(() => src.AsnParser.parse(Buffer.from("300481020900", "hex"), Test)).toThrow("Cannot parse the IMPLICIT BitString value");
+    });
+
+    it("rejects a NULL with contents", () => {
+      // The length is 1 instead of 0
+      expect(() => src.AsnParser.parse(Buffer.from("3003820100", "hex"), Test)).toThrow("Cannot parse the IMPLICIT Null value");
+    });
+
+    it("rejects a NULL with contents in an asn1js object", () => {
+      // asn1js doesn't set the length of an object that isn't parsed from BER
+      const value = new asn1js.Primitive({
+        idBlock: { tagClass: 3, tagNumber: 2 },
+        valueHex: new Uint8Array([0x00]),
+      });
+
+      expect(value.lenBlock.length).toBe(0);
+      expect(() => src.AsnParser.fromASN(new asn1js.Sequence({ value: [value] }), Test)).toThrow("Cannot parse the IMPLICIT Null value");
+    });
+  });
 });

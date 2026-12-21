@@ -429,8 +429,21 @@ export class AsnParser {
 
         newItem = new Asn1Type();
       }
+      // asn1js always encodes NULL without contents, so the re-parse below can't
+      // see them. They are invalid with BER rules too (X.690, 8.8.2).
+      if (schemaItemType === AsnPropTypes.Null && "valueHexView" in value.valueBlock && value.valueBlock.valueHexView.byteLength > 0) {
+        throw new AsnSchemaValidationError("Cannot parse the IMPLICIT Null value. NULL contents must be empty");
+      }
       newItem.valueBlock = value.valueBlock;
-      value = asn1js.fromBER(newItem.toBER(false), options?.berOptions).result;
+      // The contents of an IMPLICIT value are only checked against its type here.
+      // A failed re-parse leaves an empty or partial value block, so it must not
+      // reach the converter.
+      const reparsed = asn1js.fromBER(newItem.toBER(false), options?.berOptions);
+      if (reparsed.offset === -1) {
+        const typeName = typeof schemaItemType === "number" ? AsnPropTypes[schemaItemType] : schemaItemType.name;
+        throw new AsnSchemaValidationError(`Cannot parse the IMPLICIT ${typeName} value. ${reparsed.result.error}`);
+      }
+      value = reparsed.result;
     }
     return converter.fromASN(value);
   }
