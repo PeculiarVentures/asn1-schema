@@ -1024,6 +1024,90 @@ describe("Test", () => {
         });
       });
     });
+
+    describe("IAsnConvertible items", () => {
+      // Doesn't check the type of the `asn` argument
+      class Text implements src.IAsnConvertible {
+        public value = "";
+        public fromASN(asn: asn1js.Utf8String): this {
+          this.value = asn.valueBlock.value;
+          return this;
+        }
+
+        public toASN(): asn1js.Utf8String {
+          return new asn1js.Utf8String({ value: this.value });
+        }
+
+        public toSchema(name: string): asn1js.Utf8String {
+          return new asn1js.Utf8String({ name });
+        }
+      }
+
+      // The schema has no tag to compare
+      class AnyText extends Text {
+        public override toSchema(name: string): any {
+          return new asn1js.Any({ name });
+        }
+      }
+
+      describe("AsnArray", () => {
+        @src.AsnType({ type: src.AsnTypeTypes.Sequence, itemType: Text })
+        class Texts extends src.AsnArray<Text> {}
+
+        @src.AsnType({ type: src.AsnTypeTypes.Sequence, itemType: AnyText })
+        class AnyTexts extends src.AsnArray<AnyText> {}
+
+        @src.AsnType({ type: src.AsnTypeTypes.Sequence, itemType: src.OctetString })
+        class OctetStrings extends src.AsnArray<src.OctetString> {}
+
+        it("parses items of the declared type", () => {
+          const items = src.AsnParser.parse(Buffer.from("30030c0131", "hex"), Texts);
+          expect(Array.from(items, (item) => item.value)).toEqual(["1"]);
+        });
+
+        it("rejects an INTEGER", () => {
+          expect(() => src.AsnParser.parse(Buffer.from("3003020101", "hex"), Texts)).toThrow("Item 0 of the ASN.1 parsed value is not of type Text.");
+        });
+
+        it("rejects an INTEGER in place of an OctetString", () => {
+          expect(() => src.AsnParser.parse(Buffer.from("3003020101", "hex"), OctetStrings)).toThrow(src.AsnSchemaValidationError);
+        });
+
+        it("accepts a BER constructed OCTET STRING", () => {
+          expect(src.AsnParser.parse(Buffer.from("30052403040161", "hex"), OctetStrings)).toHaveLength(1);
+        });
+
+        it("accepts any item if the schema is ANY", () => {
+          expect(src.AsnParser.parse(Buffer.from("30060c0131130132", "hex"), AnyTexts)).toHaveLength(2);
+        });
+      });
+
+      describe("IMPLICIT repeated field", () => {
+        class Test {
+          @src.AsnProp({ type: Text, repeated: "sequence", context: 0, implicit: true })
+          public items: Text[] = [];
+        }
+
+        class OctetStringTest {
+          @src.AsnProp({ type: src.OctetString, repeated: "sequence", context: 0, implicit: true })
+          public items: src.OctetString[] = [];
+        }
+
+        it("parses items of the declared type", () => {
+          const { items } = src.AsnParser.parse(Buffer.from("3005a0030c0131", "hex"), Test);
+          expect(items).toHaveLength(1);
+          expect(items[0].value).toBe("1");
+        });
+
+        it("rejects an INTEGER", () => {
+          expect(() => src.AsnParser.parse(Buffer.from("3005a003020101", "hex"), Test)).toThrow("Item 0 of the ASN.1 parsed value is not of type Text.");
+        });
+
+        it("rejects an INTEGER in place of an OctetString", () => {
+          expect(() => src.AsnParser.parse(Buffer.from("3005a003020101", "hex"), OctetStringTest)).toThrow(src.AsnSchemaValidationError);
+        });
+      });
+    });
   });
 
   // https://github.com/PeculiarVentures/asn1-schema/issues/75

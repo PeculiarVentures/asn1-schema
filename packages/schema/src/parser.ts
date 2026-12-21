@@ -264,21 +264,27 @@ export class AsnParser {
   }
 
   /**
-   * Checks that every item of a SEQUENCE OF / SET OF has the tag of the declared primitive type
+   * Checks that every item of a SEQUENCE OF / SET OF has the tag of the declared type
    *
    * Compares tags instead of asn1js classes: `Enumerated` extends `Integer`, and `GeneralizedTime` extends `UTCTime`.
    */
-  private static assertItemTypes(items: asn1js.AsnType[], itemType: AsnPropTypes): void {
+  private static assertItemTypes(items: asn1js.AsnType[], itemType: AsnPropTypes | IAsnConvertibleConstructor): void {
     if (itemType === AsnPropTypes.Any || items.length === 0) {
       return;
     }
 
-    const Asn1Type = this.getAsn1Type(itemType);
+    const isPrimitive = typeof itemType === "number";
+    const itemSchema = isPrimitive ? new (this.getAsn1Type(itemType))() : new itemType().toSchema("");
+    const itemName = isPrimitive ? AsnPropTypes[itemType] : itemType.name;
 
-    const { tagClass, tagNumber } = new Asn1Type().idBlock;
+    if (!("idBlock" in itemSchema)) {
+      return; // ANY and CHOICE schemas don't have their own tag
+    }
+
+    const { tagClass, tagNumber } = itemSchema.idBlock;
     for (const [index, item] of items.entries()) {
       if (item.idBlock.tagClass !== tagClass || item.idBlock.tagNumber !== tagNumber) {
-        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${AsnPropTypes[itemType]}.`);
+        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${itemName}.`);
       }
     }
   }
@@ -298,19 +304,21 @@ export class AsnParser {
       throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
     }
 
-    const itemType = schema.itemType;
+    const items = asn1Schema.valueBlock.value as asn1js.AsnType[];
+    const itemType: AsnPropTypes | IEmptyConstructor = schema.itemType;
+    if (typeof itemType === "number" || isConvertible(itemType)) {
+      this.assertItemTypes(items, itemType);
+    }
+
     if (typeof itemType === "number") {
       const converter = converters.defaultConverter(itemType);
       if (!converter) {
         throw new Error(`Cannot get default converter for array item of ${target.name} ASN1 schema`);
       }
 
-      const items = asn1Schema.valueBlock.value as asn1js.AsnType[];
-      this.assertItemTypes(items, itemType);
-
       return (target as any).from(items, (element: asn1js.AsnType) => converter.fromASN(element));
     } else {
-      return (target as any).from(asn1Schema.valueBlock.value as asn1js.AsnType[], (element: asn1js.AsnType) => this.fromASN(element, itemType, options));
+      return (target as any).from(items, (element: asn1js.AsnType) => this.fromASN(element, itemType, options));
     }
   }
 
@@ -392,9 +400,7 @@ export class AsnParser {
       }
       const value = newItemAsn.result.valueBlock.value as asn1js.AsnType[];
       // The schema of an IMPLICIT repeated field doesn't describe its items, so compareSchema doesn't check them
-      if (typeof schemaItem.type === "number") {
-        this.assertItemTypes(value, schemaItem.type);
-      }
+      this.assertItemTypes(value, schemaItem.type);
       return Array.from(value, (element) => converter.fromASN(element));
     } else {
       return Array.from(asn1SchemaValue as unknown as asn1js.AsnType[], (element) => converter.fromASN(element));
