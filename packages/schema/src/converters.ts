@@ -54,12 +54,32 @@ export const AsnIntegerConverter: IAsnConverter<IntegerConverterType, asn1js.Int
  */
 export const AsnEnumeratedConverter: IAsnConverter<number, asn1js.Enumerated> = {
   fromASN: (value: asn1js.Enumerated) => {
-    // valueDec is 0 for contents of four octets or more, read the exact value instead.
-    const numeric = Number(value.toBigInt());
-    if (!Number.isSafeInteger(numeric)) {
-      throw new RangeError("ENUMERATED value is outside the safe integer range");
+    const { valueHexView: view, valueDec } = value.valueBlock;
+    // valueDec is exact up to three octets, asn1js leaves it at 0 for longer contents.
+    if (view.byteLength < 4) {
+      return valueDec;
     }
-    return numeric;
+
+    // Skip sign padding, BER input is not always minimally encoded.
+    const negative = view[0] >= 0x80;
+    const padding = negative ? 0xff : 0x00;
+    let offset = 0;
+    while (view[offset] === padding) {
+      offset++;
+    }
+
+    // Safe integers fit in seven octets, so longer values are rejected without being converted.
+    if (view.byteLength - offset <= 7) {
+      let numeric = negative ? -1 : 0;
+      for (; offset < view.byteLength; offset++) {
+        numeric = numeric * 256 + view[offset];
+      }
+      if (Number.isSafeInteger(numeric)) {
+        return numeric;
+      }
+    }
+
+    throw new RangeError("ENUMERATED value is outside the safe integer range");
   },
   toASN: (value: number) => new asn1js.Enumerated({ value }),
 };

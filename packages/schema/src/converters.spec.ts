@@ -1,5 +1,5 @@
 import * as asn1js from "asn1js";
-import { assert, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import {
   AsnAnyConverter,
   AsnConstructedOctetStringConverter,
@@ -159,6 +159,10 @@ describe("converters", () => {
   });
 
   describe("Enumerated", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     // asn1js leaves valueDec at 0 for contents of four octets or more.
     it.each([
       [0, "0a0100"],
@@ -176,20 +180,31 @@ describe("converters", () => {
       expect(Buffer.from(AsnEnumeratedConverter.toASN(value).toBER()).toString("hex")).toBe(hex);
     });
 
-    it("reads a small value padded to four octets", () => {
-      const { result } = asn1js.fromBER(Buffer.from("0a0400000001", "hex"));
+    it.each([
+      ["1 padded to 4 octets", "0a0400000001", 1],
+      ["1 padded to 256 octets", `0a820100${"01".padStart(512, "0")}`, 1],
+      ["-1 padded to 256 octets", `0a820100${"ff".padStart(512, "f")}`, -1],
+      ["128 padded to 256 octets", `0a820100${"80".padStart(512, "0")}`, 128],
+      ["-129 padded to 256 octets", `0a820100${"7f".padStart(512, "f")}`, -129],
+    ])("reads %s", (_, hex, expected) => {
+      const { result } = asn1js.fromBER(Buffer.from(hex, "hex"));
 
       assert.instanceOf(result, asn1js.Enumerated);
-      expect(AsnEnumeratedConverter.fromASN(result)).toBe(1);
+      expect(AsnEnumeratedConverter.fromASN(result)).toBe(expected);
     });
 
     it.each([
       ["2^53", "0a0720000000000000"],
       ["-2^53", "0a07e0000000000000"],
       ["2^64 + 4", "0a09010000000000000004"],
+      ["a positive value of 256 octets", `0a820100${"7f".repeat(256)}`],
+      ["a negative value of 256 octets", `0a820100${"80".repeat(256)}`],
+      ["2^53 padded to 256 octets", `0a820100${"20000000000000".padStart(512, "0")}`],
     ])("rejects %s outside the safe integer range", (_, hex) => {
+      const toBigInt = vi.spyOn(asn1js.Enumerated.prototype, "toBigInt");
       const { result } = asn1js.fromBER(Buffer.from(hex, "hex"));
 
+      expect(toBigInt).not.toHaveBeenCalled();
       assert.instanceOf(result, asn1js.Enumerated);
       expect(() => AsnEnumeratedConverter.fromASN(result)).toThrow(RangeError);
     });
