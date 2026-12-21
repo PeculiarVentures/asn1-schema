@@ -431,7 +431,7 @@ export class AsnParser {
       }
       // asn1js always encodes NULL without contents, so the re-parse below can't
       // see them. They are invalid with BER rules too (X.690, 8.8.2).
-      if (schemaItemType === AsnPropTypes.Null && value.lenBlock.length > 0) {
+      if (schemaItemType === AsnPropTypes.Null && "valueHexView" in value.valueBlock && value.valueBlock.valueHexView.byteLength > 0) {
         throw new AsnSchemaValidationError("Cannot parse the IMPLICIT Null value. NULL contents must be empty");
       }
       newItem.valueBlock = value.valueBlock;

@@ -1039,5 +1039,16 @@ describe("Test", () => {
       // The length is 1 instead of 0
       expect(() => src.AsnParser.parse(Buffer.from("3003820100", "hex"), Test)).toThrow("Cannot parse the IMPLICIT Null value");
     });
+
+    it("rejects a NULL with contents in an asn1js object", () => {
+      // asn1js doesn't set the length of an object that isn't parsed from BER
+      const value = new asn1js.Primitive({
+        idBlock: { tagClass: 3, tagNumber: 2 },
+        valueHex: new Uint8Array([0x00]),
+      });
+
+      expect(value.lenBlock.length).toBe(0);
+      expect(() => src.AsnParser.fromASN(new asn1js.Sequence({ value: [value] }), Test)).toThrow("Cannot parse the IMPLICIT Null value");
+    });
   });
 });
