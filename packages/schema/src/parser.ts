@@ -252,6 +252,18 @@ export class AsnParser {
   }
 
   /**
+   * Returns the asn1js class of a primitive type
+   */
+  private static getAsn1Type(type: AsnPropTypes): new () => asn1js.AsnType {
+    const typeName = AsnPropTypes[type];
+    const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[typeName];
+    if (!Asn1Type) {
+      throw new Error(`Cannot get '${typeName}' class from asn1js module`);
+    }
+    return Asn1Type;
+  }
+
+  /**
    * Checks that every item of a SEQUENCE OF / SET OF has the tag of the declared primitive type
    *
    * Compares tags instead of asn1js classes: `Enumerated` extends `Integer`, and `GeneralizedTime` extends `UTCTime`.
@@ -261,16 +273,12 @@ export class AsnParser {
       return;
     }
 
-    const typeName = AsnPropTypes[itemType];
-    const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[typeName];
-    if (!Asn1Type) {
-      throw new Error(`Cannot get '${typeName}' class from asn1js module`);
-    }
+    const Asn1Type = this.getAsn1Type(itemType);
 
     const { tagClass, tagNumber } = new Asn1Type().idBlock;
     for (const [index, item] of items.entries()) {
       if (item.idBlock.tagClass !== tagClass || item.idBlock.tagNumber !== tagNumber) {
-        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${typeName}.`);
+        throw new AsnSchemaValidationError(`Item ${index} of the ASN.1 parsed value is not of type ${AsnPropTypes[itemType]}.`);
       }
     }
   }
@@ -411,11 +419,8 @@ export class AsnParser {
       if (isConvertible(schemaItemType)) {
         newItem = new (schemaItemType as unknown as IAsnConvertibleConstructor)().toSchema("");
       } else {
-        const Asn1TypeName = AsnPropTypes[schemaItemType as number];
-        const Asn1Type = (asn1js as unknown as Record<string, (new () => asn1js.AsnType) | undefined>)[Asn1TypeName];
-        if (!Asn1Type) {
-          throw new Error(`Cannot get '${Asn1TypeName}' class from asn1js module`);
-        }
+        const Asn1Type = this.getAsn1Type(schemaItemType as AsnPropTypes);
+
         newItem = new Asn1Type();
       }
       newItem.valueBlock = value.valueBlock;
