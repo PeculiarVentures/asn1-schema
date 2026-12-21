@@ -951,6 +951,51 @@ describe("Test", () => {
       expect(obj.pair.id).toBe(5);
       expect(obj.pair.name).toBe("a");
     });
+
+    describe("IMPLICIT structure with a field of the same name", () => {
+      class Nested {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer, repeated: "sequence" })
+        public items!: number[];
+      }
+
+      class Outer {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer, repeated: "sequence", optional: true })
+        public items?: number[];
+
+        @src.AsnProp({ type: Nested, context: 0, implicit: true, optional: true })
+        public nested?: Nested;
+      }
+
+      it.each([
+        ["[5]", "[]", "30093003020105a0023000", [5], []],
+        ["[5]", "[7]", "300c3003020105a0053003020107", [5], [7]],
+        ["[5]", "absent", "30053003020105", [5], undefined],
+        ["[]", "[7]", "30093000a0053003020107", [], [7]],
+        ["absent", "[]", "3004a0023000", undefined, []],
+        ["absent", "[7]", "3007a0053003020107", undefined, [7]],
+      ])("keeps outer items %s separate from nested items %s", (_outer, _nested, hex, outerItems, nestedItems) => {
+        const obj = src.AsnParser.parse(Buffer.from(hex, "hex"), Outer);
+
+        expect(obj.items).toEqual(outerItems);
+        expect(obj.nested?.items).toEqual(nestedItems);
+        assertBuffer(Buffer.from(src.AsnSerializer.serialize(obj)), Buffer.from(hex, "hex"));
+      });
+
+      it("keeps required outer items when the nested items are empty", () => {
+        class RequiredOuter {
+          @src.AsnProp({ type: src.AsnPropTypes.Integer, repeated: "sequence" })
+          public items!: number[];
+
+          @src.AsnProp({ type: Nested, context: 0, implicit: true })
+          public nested!: Nested;
+        }
+
+        const obj = src.AsnParser.parse(Buffer.from("30093003020105a0023000", "hex"), RequiredOuter);
+
+        expect(obj.items).toEqual([5]);
+        expect(obj.nested.items).toEqual([]);
+      });
+    });
   });
 
   describe("Repeated SET using AsnType decorator", () => {

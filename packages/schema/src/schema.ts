@@ -139,7 +139,8 @@ export class AsnSchemaStorage {
             );
           } else {
             this.cache(item.type);
-            let value = !item.repeated ? this.get(item.type, true).schema : asn1Item;
+            // Embed the schema without names: `compareSchema` would assign the nested fields to the fields of `target`
+            let value = !item.repeated ? this.create(item.type, false) : asn1Item;
 
             value = "valueBlock" in value ? (value as asn1js.Sequence).valueBlock.value : (value as any).value;
             asn1Value.push(
