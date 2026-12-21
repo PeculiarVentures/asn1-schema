@@ -257,7 +257,7 @@ export class AsnParser {
    * Compares tags instead of asn1js classes: `Enumerated` extends `Integer`, and `GeneralizedTime` extends `UTCTime`.
    */
   private static assertItemTypes(items: asn1js.AsnType[], itemType: AsnPropTypes): void {
-    if (itemType === AsnPropTypes.Any) {
+    if (itemType === AsnPropTypes.Any || items.length === 0) {
       return;
     }
 
