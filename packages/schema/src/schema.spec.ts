@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AsnConvert, AsnProp, AsnPropTypes, AsnType, AsnTypeTypes } from "./index";
 import { schemaStorage } from "./storage";
+import type { IEmptyConstructor } from "./types";
 
 describe("Schema", () => {
   it("extending", () => {
@@ -76,5 +77,46 @@ describe("Schema", () => {
 
     const asn = AsnConvert.parse(Buffer.from("30023000", "hex"), Test);
     expect(asn.items).toBeTruthy(); // TODO It throws exception. Looks like asn1js doesn't assign empty structures to schema
+  });
+
+  it.each([
+    ["OPTIONAL", true],
+    ["required", false],
+  ])("creates the schema of each nested IMPLICIT structure once (%s)", (_, optional) => {
+    const depth = 10;
+    let type: IEmptyConstructor = class {};
+    AsnType({ type: AsnTypeTypes.Sequence })(type);
+    for (let i = 0; i < depth; i++) {
+      const parent: IEmptyConstructor = class {};
+      AsnProp({ type, context: 0, implicit: true, optional })(parent.prototype, "child");
+      type = parent;
+    }
+
+    const create = vi.spyOn(schemaStorage, "create");
+    try {
+      schemaStorage.cache(type);
+      expect(create).toHaveBeenCalledTimes(depth + 1);
+    } finally {
+      create.mockRestore();
+    }
+  });
+
+  describe.each([
+    ["single", undefined],
+    ["SEQUENCE OF", "sequence"],
+    ["SET OF", "set"],
+  ] as const)("IMPLICIT %s field whose type has no schema", (_, repeated) => {
+    it.each([
+      ["OPTIONAL", true],
+      ["required", false],
+    ])("throws when the schema is created (%s)", (_, optional) => {
+      class Undecorated {}
+      class Test {
+        @AsnProp({ type: Undecorated, context: 0, implicit: true, optional, repeated })
+        public value!: unknown;
+      }
+
+      expect(() => schemaStorage.cache(Test)).toThrow("Cannot get schema for 'Undecorated' target");
+    });
   });
 });
