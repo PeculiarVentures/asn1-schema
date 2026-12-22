@@ -159,65 +159,6 @@ export class AsnParser {
   }
 
   /**
-   * Processes repeated fields in manual mapping
-   */
-  private static processRepeatedField(
-    asn1Elements: asn1js.AsnType[],
-    asn1Index: number,
-
-    schemaItem: any,
-  ): unknown[] {
-    let elementsToProcess = asn1Elements.slice(asn1Index);
-
-    // Check if elements are wrapped in a SEQUENCE container
-    if (elementsToProcess.length === 1 && elementsToProcess[0].constructor.name === "Sequence") {
-      const seq = elementsToProcess[0] as { valueBlock?: { value?: asn1js.AsnType[] } };
-      if (seq.valueBlock && seq.valueBlock.value && Array.isArray(seq.valueBlock.value)) {
-        elementsToProcess = seq.valueBlock.value;
-      }
-    }
-
-    if (typeof schemaItem.type === "number") {
-      const converter = converters.defaultConverter(schemaItem.type);
-      if (!converter) throw new Error(`No converter for ASN.1 type ${schemaItem.type}`);
-      return elementsToProcess
-        .filter((el) => el && el.valueBlock)
-        .map((el) => {
-          try {
-            return converter.fromASN(el);
-          } catch {
-            return undefined;
-          }
-        })
-        .filter((v) => v !== undefined);
-    } else {
-      return elementsToProcess
-        .filter((el) => el && el.valueBlock)
-        .map((el) => {
-          try {
-            return this.fromASN(el, schemaItem.type as IEmptyConstructor);
-          } catch {
-            return undefined;
-          }
-        })
-        .filter((v) => v !== undefined);
-    }
-  }
-
-  /**
-   * Processes primitive fields in manual mapping
-   */
-  private static processPrimitiveField(
-    asn1Element: asn1js.AsnType,
-
-    schemaItem: any,
-  ): unknown {
-    const converter = converters.defaultConverter(schemaItem.type);
-    if (!converter) throw new Error(`No converter for ASN.1 type ${schemaItem.type}`);
-    return converter.fromASN(asn1Element);
-  }
-
-  /**
    * Checks if a schema item is an optional CHOICE field
    */
   private static isOptionalChoiceField(schemaItem: any): boolean {
@@ -227,28 +168,6 @@ export class AsnParser {
       schemaStorage.has(schemaItem.type as IEmptyConstructor) &&
       schemaStorage.get(schemaItem.type as IEmptyConstructor).type === AsnTypeTypes.Choice
     );
-  }
-
-  /**
-   * Processes optional CHOICE fields in manual mapping
-   */
-  private static processOptionalChoiceField(
-    asn1Element: asn1js.AsnType,
-
-    schemaItem: any,
-  ): { processed: boolean; value?: unknown } {
-    try {
-      const value = this.fromASN(asn1Element, schemaItem.type as IEmptyConstructor);
-      return {
-        processed: true,
-        value,
-      };
-    } catch (err) {
-      if (err instanceof AsnSchemaValidationError && /Wrong values for Choice type/.test(err.message)) {
-        return { processed: false };
-      }
-      throw err;
-    }
   }
 
   /**
