@@ -300,11 +300,7 @@ export class AsnParser {
     target: IEmptyConstructor<any>,
     options?: IAsnParseOptions,
   ): unknown {
-    if (!("value" in asn1Schema.valueBlock && Array.isArray(asn1Schema.valueBlock.value))) {
-      throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
-    }
-
-    const items = asn1Schema.valueBlock.value as asn1js.AsnType[];
+    const items = this.getConstructedItems(asn1Schema);
     const itemType: AsnPropTypes | IEmptyConstructor = schema.itemType;
     if (typeof itemType === "number" || isConvertible(itemType)) {
       this.assertItemTypes(items, itemType);
@@ -395,16 +391,23 @@ export class AsnParser {
       if (newItemAsn.offset === -1) {
         throw new Error(`Cannot parse the child item. ${newItemAsn.result.error}`);
       }
-      if (!("value" in newItemAsn.result.valueBlock && Array.isArray(newItemAsn.result.valueBlock.value))) {
-        throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
-      }
-      const value = newItemAsn.result.valueBlock.value as asn1js.AsnType[];
+      const items = this.getConstructedItems(newItemAsn.result);
       // The schema of an IMPLICIT repeated field doesn't describe its items, so compareSchema doesn't check them
-      this.assertItemTypes(value, schemaItem.type);
-      return Array.from(value, (element) => converter.fromASN(element));
+      this.assertItemTypes(items, schemaItem.type);
+      return Array.from(items, (element) => converter.fromASN(element));
     } else {
-      return Array.from(asn1SchemaValue as unknown as asn1js.AsnType[], (element) => converter.fromASN(element));
+      return Array.from(this.getConstructedItems(asn1SchemaValue), (element) => converter.fromASN(element));
     }
+  }
+
+  /**
+   * Returns the items of a constructed ASN.1 value
+   */
+  private static getConstructedItems(asn1Value: asn1js.AsnType): asn1js.AsnType[] {
+    if (!("value" in asn1Value.valueBlock && Array.isArray(asn1Value.valueBlock.value))) {
+      throw new Error("Cannot get items from the ASN.1 parsed value. ASN.1 object is not constructed.");
+    }
+    return asn1Value.valueBlock.value as asn1js.AsnType[];
   }
 
   /**
@@ -460,10 +463,7 @@ export class AsnParser {
     options?: IAsnParseOptions,
   ): unknown {
     if (schemaItem.repeated) {
-      if (!Array.isArray(asn1SchemaValue)) {
-        throw new Error("Cannot get list of items from the ASN.1 parsed value. ASN.1 value should be iterable.");
-      }
-      return Array.from(asn1SchemaValue, (element: asn1js.AsnType) => this.fromASN(element, schemaItemType, options));
+      return Array.from(this.getConstructedItems(asn1SchemaValue), (element) => this.fromASN(element, schemaItemType, options));
     } else {
       const valueToProcess = this.handleImplicitTagging(asn1SchemaValue, schemaItem, schemaItemType);
 

@@ -75,6 +75,8 @@ export class AsnSchemaStorage {
     for (const key in schema.items) {
       const item = schema.items[key];
       const name = useNames ? key : "";
+      const hasContext = item.context !== null && item.context !== undefined;
+      const implicit = hasContext && !!item.implicit;
       let asn1Item: asn1js.AsnSchemaType;
       if (typeof item.type === "number") {
         // type is AsnPropType Enum
@@ -87,17 +89,20 @@ export class AsnSchemaStorage {
       } else if (isConvertible(item.type)) {
         const instance: IAsnConvertible = new item.type();
         asn1Item = instance.toSchema(name);
-      } else if (item.optional) {
+      } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
         // `UserNotice` has two OPTIONAL properties, without correct schema validation it
         // assigns `explicitText` to `noticeRef`
-        const itemSchema = this.get(item.type);
-        if (itemSchema.type === AsnTypeTypes.Choice) {
+        const itemSchema = this.get(item.type); // throws if the type has no schema
+        // The fields of an IMPLICIT structure are embedded in the tagged block, so its schema is always needed
+        const embedded = implicit && !item.repeated;
+        if (!embedded && (!item.optional || itemSchema.type === AsnTypeTypes.Choice)) {
           // ASN1.js doesn't assign CHOICE to named property
           // Use ANY block to fix it
           asn1Item = new asn1js.Any({ name });
         } else {
+          // Without names: `compareSchema` would assign the nested fields to the fields of `target`
           asn1Item = this.create(item.type, false);
           asn1Item.name = name;
         }
@@ -111,19 +116,19 @@ export class AsnSchemaStorage {
       if (item.repeated) {
         asn1Item.name = ""; // erase name for repeated items
         const Container = item.repeated === "set" ? asn1js.Set : asn1js.Sequence;
+        // Name the container, not `Repeated`: compareSchema doesn't assign a named `Repeated` when there are no items
         asn1Item = new Container({
-          name: "",
+          name,
           value: [
             new asn1js.Repeated({
-              name,
               value: asn1Item,
             }),
           ],
         });
       }
-      if (item.context !== null && item.context !== undefined) {
+      if (hasContext) {
         // CONTEXT-SPECIFIC
-        if (item.implicit) {
+        if (implicit) {
           // IMPLICIT
           if (typeof item.type === "number" || isConvertible(item.type)) {
             const Container = item.repeated ? asn1js.Constructed : asn1js.Primitive;
@@ -138,14 +143,10 @@ export class AsnSchemaStorage {
               }),
             );
           } else {
-            this.cache(item.type);
-            const isRepeated = !!item.repeated;
-            let value = !isRepeated ? this.get(item.type, true).schema : asn1Item;
-
-            value = "valueBlock" in value ? (value as asn1js.Sequence).valueBlock.value : (value as any).value;
+            const value = "valueBlock" in asn1Item ? (asn1Item as asn1js.Sequence).valueBlock.value : (asn1Item as any).value;
             asn1Value.push(
               new asn1js.Constructed({
-                name: !isRepeated ? name : "",
+                name,
                 optional,
                 idBlock: {
                   tagClass: 3,
