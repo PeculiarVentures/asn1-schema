@@ -47,6 +47,6 @@
   },
   "devDependencies": {
     "@peculiar/asn1-schema": "^3.2.0",
-    "asn1js": "^4.0.0"
+    "asn1js": "^4.1.0"
   }
 }

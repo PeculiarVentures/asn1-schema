@@ -59,6 +59,6 @@
     "asn1js": "^4.0.0"
   },
   "devDependencies": {
-    "asn1js": "^4.0.0"
+    "asn1js": "^4.1.0"
   }
 }
