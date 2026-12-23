@@ -232,7 +232,6 @@ export class PKIArchiveOptions {
     type: EncryptedKey,
     context: 0,
     optional: true,
-    implicit: true,
   })
   public encryptedPrivKey?: EncryptedKey;
 
