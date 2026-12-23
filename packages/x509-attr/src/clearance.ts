@@ -24,6 +24,7 @@ export class Clearance {
   @AsnProp({
     type: SecurityCategory,
     repeated: "set",
+    optional: true,
   })
   public securityCategories?: SecurityCategory[];
 
