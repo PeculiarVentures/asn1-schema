@@ -17,6 +17,7 @@ export class PasswordRecipientInfo {
   @AsnProp({
     type: KeyDerivationAlgorithmIdentifier,
     context: 0,
+    implicit: true,
     optional: true,
   })
   public keyDerivationAlgorithm?: KeyDerivationAlgorithmIdentifier;
