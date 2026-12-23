@@ -22,7 +22,7 @@ export class PFX {
     type: MacData,
     optional: true,
   })
-  public macData = new MacData();
+  public macData?: MacData;
 
   constructor(params: Partial<PFX> = {}) {
     Object.assign(this, params);
