@@ -13,7 +13,7 @@ export class Accuracy {
     type: AsnPropTypes.Integer,
     optional: true,
   })
-  public seconds = 0;
+  public seconds?: number;
 
   @AsnProp({
     type: AsnPropTypes.Integer,
