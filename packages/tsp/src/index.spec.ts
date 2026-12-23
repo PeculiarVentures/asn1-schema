@@ -68,6 +68,23 @@ describe("TSP", () => {
     );
   });
 
+  it.each([
+    [0, "badAlg", "03020780"],
+    [2, "badRequest", "03020520"],
+    [5, "badDataFormat", "03020204"],
+    [14, "timeNotAvailable", "0303010002"],
+    [15, "unacceptedPolicy", "0303000001"],
+    [16, "unacceptedExtension", "030407000080"],
+    [17, "addInfoNotAvailable", "030406000040"],
+    [25, "systemFailure", "03050600000040"],
+  ] as const)("PKIFailureInfo bit %i is %s", (_, name, encoded) => {
+    const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), src.PKIFailureInfo);
+    expect(parsed.toJSON()).toStrictEqual([name]);
+
+    const created = new src.PKIFailureInfo(src.PKIFailureInfoFlags[name]);
+    expect(Buffer.from(AsnConvert.serialize(created)).toString("hex")).toBe(encoded);
+  });
+
   it("create TSP response", () => {
     const resp = new src.TimeStampResp({
       status: new src.PKIStatusInfo({
@@ -85,7 +102,7 @@ describe("TSP", () => {
     //     SEQUENCE (2 elem)
     //       UTF8String text 1
     //       UTF8String text 2
-    //     BIT STRING (5 bit) 00001
-    expect(Buffer.from(raw).toString("hex")).toBe("301b301902010230100c067465787420310c0674657874203203020308");
+    //     BIT STRING (6 bit) 000001
+    expect(Buffer.from(raw).toString("hex")).toBe("301b301902010230100c067465787420310c0674657874203203020204");
   });
 });

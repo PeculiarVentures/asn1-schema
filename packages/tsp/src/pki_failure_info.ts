@@ -8,32 +8,32 @@ export enum PKIFailureInfoFlags {
   /**
    * transaction not permitted or supported
    */
-  badRequest = 0x00000002,
+  badRequest = 0x00000004,
   /**
    * the data submitted has the wrong format
    */
-  badDataFormat = 0x00000010,
+  badDataFormat = 0x00000020,
   /**
    * the TSA's time source is not available
    */
-  timeNotAvailable = 0x00002000,
+  timeNotAvailable = 0x00004000,
   /**
    * the requested TSA policy is not supported by the TSA
    */
-  unacceptedPolicy = 0x00004000,
+  unacceptedPolicy = 0x00008000,
   /**
    * the requested extension is not supported by the TSA
    */
-  unacceptedExtension = 0x00008000,
+  unacceptedExtension = 0x00010000,
   /**
    * the additional information requested could not be understood
    * or is not available
    */
-  addInfoNotAvailable = 0x00010000,
+  addInfoNotAvailable = 0x00020000,
   /**
    * the request cannot be handled due to system failure
    */
-  systemFailure = 0x01000000,
+  systemFailure = 0x02000000,
 }
 
 export type PKIFailureInfoType = keyof typeof PKIFailureInfoFlags;
@@ -77,9 +77,6 @@ export class PKIFailureInfo extends BitString {
     }
     if (flag & PKIFailureInfoFlags.badRequest) {
       res.push("badRequest");
-    }
-    if (flag & PKIFailureInfoFlags.systemFailure) {
-      res.push("systemFailure");
     }
     if (flag & PKIFailureInfoFlags.systemFailure) {
       res.push("systemFailure");
