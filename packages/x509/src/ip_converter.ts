@@ -21,6 +21,13 @@ export class IpConverter {
   }
 
   private static parseIPv6(ip: string): number[] {
+    // Convert the dotted-decimal tail (RFC 4291, 2.2) to two hex groups
+    const tail = ip.slice(ip.lastIndexOf(":") + 1);
+    if (this.isIPv4(tail)) {
+      const [a, b, c, d] = this.parseIPv4(tail);
+      ip = `${ip.slice(0, -tail.length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+    }
+
     // Handle compressed notation
     const expandedIP = this.expandIPv6(ip);
     const parts = expandedIP.split(":");
@@ -30,10 +37,11 @@ export class IpConverter {
     }
 
     return parts.reduce((bytes: number[], part) => {
-      const num = parseInt(part, 16);
-      if (isNaN(num) || num < 0 || num > 0xffff) {
+      // parseInt ignores trailing characters
+      if (!/^[0-9a-f]{1,4}$/i.test(part)) {
         throw new Error("Invalid IPv6 address part");
       }
+      const num = parseInt(part, 16);
       bytes.push((num >> 8) & 0xff);
       bytes.push(num & 0xff);
       return bytes;
@@ -54,7 +62,8 @@ export class IpConverter {
     const right = parts[1] ? parts[1].split(":") : [];
     const missing = 8 - (left.length + right.length);
 
-    if (missing < 0) {
+    // `::` stands for at least one group
+    if (missing < 1) {
       throw new Error("Invalid IPv6 address");
     }
 
@@ -108,7 +117,10 @@ export class IpConverter {
   }
 
   private static parseCIDR(text: string): [number[], number] {
-    const [addr, prefixStr] = text.split("/");
+    const [addr, prefixStr, ...rest] = text.split("/");
+    if (rest.length || !/^\d+$/.test(prefixStr)) {
+      throw new Error("Invalid prefix length");
+    }
     const prefix = parseInt(prefixStr, 10);
 
     if (this.isIPv4(addr)) {

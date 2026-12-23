@@ -120,6 +120,22 @@ describe("IpConverter", () => {
       ]);
     });
 
+    it.each([
+      ["::ffff:1.2.3.4", "00000000000000000000ffff01020304"],
+      ["64:ff9b::192.0.2.33", "0064ff9b0000000000000000c0000221"],
+      ["1:2:3:4:5:6:7.8.9.10", "0001000200030004000500060708090a"],
+      ["::ffff:10.0.0.0/104", "00000000000000000000ffff0a000000ffffffffffffffffffffffffff000000"],
+    ])("parses IPv6 address with embedded IPv4 %s", (text, expected) => {
+      expect(Buffer.from(IpConverter.fromString(text)).toString("hex")).toBe(expected);
+    });
+
+    it.each(["fe80::1%eth0", "1::2zz", "1::12345", "1:2:3:4::5:6:7:8", "1::-1", "::ffff:1.2.3", "::ffff:1.2.3.256", "::1.2.3.4:5", "10.0.0.0/", "10.0.0.0/8x", "10.0.0.0/8/8", "2001:db8::/32x"])(
+      "throws on malformed address %s",
+      (text) => {
+        expect(() => IpConverter.fromString(text)).toThrow();
+      },
+    );
+
     it("throws on invalid IP", () => {
       expect(() => {
         IpConverter.fromString("invalid");
