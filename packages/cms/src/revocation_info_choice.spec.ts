@@ -4,6 +4,7 @@ import { base64, hex } from "@peculiar/utils/encoding";
 import { CertificateList } from "@peculiar/asn1-x509";
 import { OtherRevocationInfoFormat, RevocationInfoChoice, RevocationInfoChoices } from "./revocation_info_choice";
 import { SignedData } from "./signed_data";
+import { CMSVersion } from "./types";
 
 describe("RevocationInfoChoice", () => {
   // Empty CRL issued by `CN=ca`, created with `openssl ca -gencrl`
@@ -33,6 +34,7 @@ describe("RevocationInfoChoice", () => {
 
   it("round-trips SignedData with CRLs", () => {
     const signedData = new SignedData({
+      version: CMSVersion.v1,
       crls: new RevocationInfoChoices([new RevocationInfoChoice({ crl: AsnConvert.parse(crl, CertificateList) })]),
     });
     signedData.encapContentInfo.eContentType = "1.2.840.113549.1.7.1";
@@ -40,6 +42,7 @@ describe("RevocationInfoChoice", () => {
     const raw = AsnConvert.serialize(signedData);
     const parsed = AsnConvert.parse(raw, SignedData);
 
+    expect(parsed.version).toBe(CMSVersion.v1);
     expect(parsed.crls?.length).toBe(1);
     expect(hex.encode(AsnConvert.serialize(parsed.crls![0]))).toBe(hex.encode(crl));
     expect(hex.encode(AsnConvert.serialize(parsed))).toBe(hex.encode(raw));
