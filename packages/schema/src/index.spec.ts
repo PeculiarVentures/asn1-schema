@@ -201,13 +201,21 @@ describe("Test", () => {
         const res = Buffer.from(src.AsnSerializer.serialize(obj));
         assertBuffer(res, Buffer.from("06022a03", "hex"));
       });
+      it.each([
+        ["integer zero", { numValue: 0 }, "020100"],
+        ["boolean false", { boolValue: false }, "010100"],
+      ])("serializes falsy %s", (_, value, hex) => {
+        const obj = Object.assign(new Choice(), value);
+
+        expect(Buffer.from(src.AsnSerializer.serialize(obj)).toString("hex")).toBe(hex);
+      });
       it("parse", () => {
         const obj = src.AsnParser.parse(new Uint8Array(Buffer.from("06022a03", "hex")).buffer, Choice);
         expect(obj.oidValue).toBe("1.2.3");
       });
     });
 
-    it("throw error if choice doesn't have as min one value", () => {
+    it("throws the existing error if no alternative is selected", () => {
       @src.AsnType({ type: src.AsnTypeTypes.Choice })
       class Test {
         @src.AsnProp({ type: src.AsnPropTypes.Integer })
@@ -220,7 +228,105 @@ describe("Test", () => {
       const obj1 = new Test();
       expect(() => {
         src.AsnSerializer.serialize(obj1);
-      }).toThrow();
+      }).toThrow("Schema 'Test' has wrong data. Choice cannot be empty.");
+    });
+
+    it("throws with the conflicting alternative names if multiple are selected", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class Test {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer })
+        public integer?: number;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Utf8String })
+        public text?: string;
+      }
+
+      const obj = new Test();
+      obj.integer = 0;
+      obj.text = "";
+
+      expect(() => src.AsnSerializer.serialize(obj)).toThrow("Schema 'Test' has wrong data. Choice must have only one selected alternative, but got: integer, text.");
+    });
+
+    it("checks for multiple alternatives before converting any of them", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class EmptyChoice {
+        @src.AsnProp({ type: src.AsnPropTypes.Boolean })
+        public boolean?: boolean;
+      }
+
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class Test {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer })
+        public integer?: number;
+
+        @src.AsnProp({ type: EmptyChoice })
+        public emptyChoice?: EmptyChoice;
+      }
+
+      const obj = Object.assign(new Test(), { integer: 1, emptyChoice: new EmptyChoice() });
+
+      expect(() => src.AsnSerializer.serialize(obj)).toThrow("Schema 'Test' has wrong data. Choice must have only one selected alternative, but got: integer, emptyChoice.");
+    });
+
+    it("does not count an alternative equal to its default value", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class Test {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer, defaultValue: 0 })
+        public integer = 0;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Utf8String })
+        public text?: string;
+      }
+
+      const obj = new Test();
+      obj.text = "test";
+
+      expect(Buffer.from(src.AsnSerializer.serialize(obj)).toString("hex")).toBe("0c0474657374");
+    });
+
+    it("rejects multiple alternatives in a nested choice", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class InnerChoice {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer })
+        public integer?: number;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Boolean })
+        public boolean?: boolean;
+      }
+
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class OuterChoice {
+        @src.AsnProp({ type: InnerChoice })
+        public inner?: InnerChoice;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Utf8String })
+        public text?: string;
+      }
+
+      const inner = Object.assign(new InnerChoice(), { integer: 1, boolean: false });
+
+      expect(() => src.AsnSerializer.serialize(Object.assign(new OuterChoice(), { inner }))).toThrow(
+        "Schema 'InnerChoice' has wrong data. Choice must have only one selected alternative, but got: integer, boolean.",
+      );
+    });
+
+    it("rejects multiple alternatives when a choice is nested in a sequence", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class NestedChoice {
+        @src.AsnProp({ type: src.AsnPropTypes.Integer })
+        public integer?: number;
+
+        @src.AsnProp({ type: src.AsnPropTypes.Boolean })
+        public boolean?: boolean;
+      }
+
+      class Container {
+        @src.AsnProp({ type: NestedChoice })
+        public choice = Object.assign(new NestedChoice(), { integer: 1, boolean: true });
+      }
+
+      expect(() => src.AsnSerializer.serialize(new Container())).toThrow("Schema 'NestedChoice' has wrong data. Choice must have only one selected alternative, but got: integer, boolean.");
     });
   });
 

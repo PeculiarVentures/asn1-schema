@@ -40,6 +40,13 @@ export class AsnSerializer {
 
     let asn1Value: asn1js.AsnType[] = [];
 
+    if (!schema.itemType && schema.type === AsnTypeTypes.Choice) {
+      const selectedChoiceKeys = Object.keys(schema.items).filter((key) => !this.isDefaultOrUnset(schema.items[key], (obj as Record<string, unknown>)[key]));
+      if (selectedChoiceKeys.length > 1) {
+        throw new Error(`Schema '${target.name}' has wrong data. Choice must have only one selected alternative, but got: ${selectedChoiceKeys.join(", ")}.`);
+      }
+    }
+
     if (schema.itemType) {
       // repeated
       if (!Array.isArray(obj)) {
@@ -61,12 +68,7 @@ export class AsnSerializer {
         const schemaItem = schema.items[key];
         const objProp = (obj as Record<string, unknown>)[key];
 
-        // Default value
-        if (
-          objProp === undefined ||
-          schemaItem.defaultValue === objProp ||
-          (typeof schemaItem.defaultValue === "object" && typeof objProp === "object" && isArrayEqual(this.serialize(schemaItem.defaultValue), this.serialize(objProp)))
-        ) {
+        if (this.isDefaultOrUnset(schemaItem, objProp)) {
           continue; // skip item
         }
 
@@ -140,6 +142,14 @@ export class AsnSerializer {
     }
 
     return asnSchema;
+  }
+
+  private static isDefaultOrUnset(schemaItem: IAsnSchemaItem, objProp: unknown): boolean {
+    return (
+      objProp === undefined ||
+      schemaItem.defaultValue === objProp ||
+      (typeof schemaItem.defaultValue === "object" && typeof objProp === "object" && isArrayEqual(this.serialize(schemaItem.defaultValue), this.serialize(objProp)))
+    );
   }
 
   // @internal

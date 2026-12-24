@@ -4,6 +4,31 @@ import * as src from "./index";
 import type { AsnRepeatTypeString } from "./decorators";
 
 describe("Parser", () => {
+  describe("CHOICE constructor defaults", () => {
+    class AlternativeB {
+      @src.AsnProp({ type: src.AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    @src.AsnType({ type: src.AsnTypeTypes.Choice })
+    class Test {
+      @src.AsnProp({ type: src.AsnPropTypes.Integer, context: 0, implicit: true })
+      public alternativeA = 1;
+
+      @src.AsnProp({ type: AlternativeB, context: 1, implicit: true })
+      public alternativeB?: AlternativeB;
+    }
+
+    it("clears initialized alternatives before assigning the parsed alternative", () => {
+      const der = Buffer.from("a103020107", "hex");
+      const parsed = src.AsnParser.parse(der, Test);
+
+      expect(parsed.alternativeA).toBeUndefined();
+      expect(parsed.alternativeB?.value).toBe(7);
+      expect(Buffer.from(src.AsnSerializer.serialize(parsed))).toEqual(der);
+    });
+  });
+
   describe("Item types of SEQUENCE OF and SET OF", () => {
     describe("SEQUENCE OF OBJECT IDENTIFIER", () => {
       @src.AsnType({ type: src.AsnTypeTypes.Sequence, itemType: src.AsnPropTypes.ObjectIdentifier })

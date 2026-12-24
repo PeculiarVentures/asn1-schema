@@ -56,6 +56,7 @@ export class AsnParser {
       // Handle SEQUENCE types with special logic
       const sequenceResult = this.handleSequenceTypes(asn1Schema, schema, target, targetSchema);
       const res = new target() as unknown as Record<string, unknown>;
+      this.clearChoiceProperties(res, schema);
 
       // Handle array types
       if (isTypeOfArray(target)) {
@@ -90,7 +91,7 @@ export class AsnParser {
     if (asn1Schema.constructor === asn1js.Constructed && schema.type === AsnTypeTypes.Choice && asn1Schema.idBlock.tagClass === 3) {
       for (const key in schema.items) {
         const schemaItem = schema.items[key];
-        if (schemaItem.context === asn1Schema.idBlock.tagNumber && schemaItem.implicit) {
+        if (schemaItem.context === asn1Schema.idBlock.tagNumber && schemaItem.implicit && !schemaItem.repeated) {
           if (typeof schemaItem.type === "function" && schemaStorage.has(schemaItem.type as IEmptyConstructor)) {
             const fieldSchema = schemaStorage.get(schemaItem.type as IEmptyConstructor);
             if (fieldSchema && fieldSchema.type === AsnTypeTypes.Sequence) {
@@ -100,6 +101,7 @@ export class AsnParser {
 
                 const fieldValue = this.fromASN(newSeq, schemaItem.type as IEmptyConstructor, options);
                 const res = new target() as unknown as Record<string, unknown>;
+                this.clearChoiceProperties(res, schema);
                 res[key] = fieldValue;
                 return { result: res };
               }
@@ -126,6 +128,17 @@ export class AsnParser {
     }
 
     return null;
+  }
+
+  /**
+   * Clears constructor-initialized alternatives from a freshly created CHOICE result
+   */
+  private static clearChoiceProperties(res: Record<string, unknown>, schema: any): void {
+    if (schema.type === AsnTypeTypes.Choice) {
+      for (const key in schema.items) {
+        res[key] = undefined;
+      }
+    }
   }
 
   /**
