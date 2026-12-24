@@ -1,5 +1,5 @@
 import { AsnProp, AsnPropTypes, AsnType, AsnTypeTypes, AsnArray } from "@peculiar/asn1-schema";
-import { id_pkix } from "@peculiar/asn1-x509";
+import { CertificateList, id_pkix } from "@peculiar/asn1-x509";
 
 /**
  * ```asn
@@ -52,12 +52,15 @@ export class OtherRevocationInfoFormat {
  */
 @AsnType({ type: AsnTypeTypes.Choice })
 export class RevocationInfoChoice {
+  @AsnProp({ type: CertificateList })
+  public crl?: CertificateList;
+
   @AsnProp({
     type: OtherRevocationInfoFormat,
     context: 1,
     implicit: true,
   })
-  public other = new OtherRevocationInfoFormat();
+  public other?: OtherRevocationInfoFormat;
 
   constructor(params: Partial<RevocationInfoChoice> = {}) {
     Object.assign(this, params);
