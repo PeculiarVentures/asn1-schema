@@ -44,7 +44,7 @@
   "homepage": "https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cert-transparency#readme",
   "dependencies": {
     "@peculiar/asn1-tls": "^3.2.0",
-    "@peculiar/utils": "^4.1.0"
+    "@peculiar/utils": "^4.1.2"
   },
   "peerDependencies": {
     "@peculiar/asn1-schema": "^3.2.0",

@@ -53,7 +53,7 @@
   },
   "homepage": "https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme",
   "dependencies": {
-    "@peculiar/utils": "^4.1.0"
+    "@peculiar/utils": "^4.1.2"
   },
   "peerDependencies": {
     "asn1js": "^4.0.0"
