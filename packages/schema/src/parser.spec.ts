@@ -27,6 +27,29 @@ describe("Parser", () => {
       expect(parsed.alternativeB?.value).toBe(7);
       expect(Buffer.from(src.AsnSerializer.serialize(parsed))).toEqual(der);
     });
+
+    it("preserves an accessor-backed selected alternative", () => {
+      @src.AsnType({ type: src.AsnTypeTypes.Choice })
+      class AccessorChoice {
+        private value?: number;
+
+        public get integer(): number | undefined {
+          return this.value;
+        }
+
+        public set integer(value: number) {
+          if (!Number.isInteger(value)) {
+            throw new TypeError("integer must be an integer");
+          }
+          this.value = value;
+        }
+      }
+      src.AsnProp({ type: src.AsnPropTypes.Integer })(AccessorChoice.prototype, "integer");
+
+      const parsed = src.AsnParser.parse(Buffer.from("020107", "hex"), AccessorChoice);
+
+      expect(parsed.integer).toBe(7);
+    });
   });
 
   describe("Item types of SEQUENCE OF and SET OF", () => {
