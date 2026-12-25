@@ -5,6 +5,18 @@ import { describe, expect, it } from "vitest";
 import { DirectoryString, EDIPartyName, GeneralName } from "@peculiar/asn1-x509";
 
 describe("GeneralName", () => {
+  it("serializes a single dNSName with unchanged bytes", () => {
+    const serialized = AsnSerializer.serialize(new GeneralName({ dNSName: "example.com" }));
+
+    expect(hex.encode(serialized)).toBe("820b6578616d706c652e636f6d");
+  });
+
+  it("rejects multiple selected alternatives", () => {
+    const generalName = new GeneralName({ dNSName: "example.com", uniformResourceIdentifier: "https://example.com" });
+
+    expect(() => AsnSerializer.serialize(generalName)).toThrow("Schema 'GeneralName' has wrong data. Choice must have only one selected alternative, but got: dNSName, uniformResourceIdentifier.");
+  });
+
   describe("ediPartyName", () => {
     // [5] is IMPLICIT, [0] and [1] are EXPLICIT because DirectoryString is CHOICE
 

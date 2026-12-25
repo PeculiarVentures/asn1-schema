@@ -9,6 +9,7 @@ import { AllOrFirstTier } from "./types";
  *   -- formerly "allOrNone [0]AllOrNone"
  *   receiptList [1] SEQUENCE OF GeneralNames }
  * ```
+ * By default, `allOrFirstTier` is set to `allReceipts`.
  */
 @AsnType({ type: AsnTypeTypes.Choice })
 export class ReceiptsFrom {
@@ -17,7 +18,7 @@ export class ReceiptsFrom {
     context: 0,
     implicit: true,
   })
-  public allOrFirstTier: AllOrFirstTier = AllOrFirstTier.allReceipts;
+  public allOrFirstTier?: AllOrFirstTier;
 
   @AsnProp({
     type: GeneralNames,
@@ -25,9 +26,12 @@ export class ReceiptsFrom {
     context: 1,
     implicit: true,
   })
-  public receiptList: GeneralNames[] = [];
+  public receiptList?: GeneralNames[];
 
   constructor(params: Partial<ReceiptsFrom> = {}) {
     Object.assign(this, params);
+    if (this.allOrFirstTier === undefined && this.receiptList === undefined) {
+      this.allOrFirstTier = AllOrFirstTier.allReceipts;
+    }
   }
 }
