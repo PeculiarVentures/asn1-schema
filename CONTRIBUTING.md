@@ -6,7 +6,7 @@ Thank you for your interest in contributing to `asn1-schema`! This document desc
 
 ### Prerequisites
 
-- Node.js `^20.19.0 || >=22.12.0` (CI uses Node.js 24)
+- Node.js `^22.18.0 || ^24.11.0 || >=26.0.0` for development and builds (CI uses Node.js 24; published packages have their own runtime requirements)
 - npm (the repository is an npm workspace locked with `package-lock.json`)
 
 ### Installation

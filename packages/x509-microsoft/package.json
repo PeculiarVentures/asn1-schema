@@ -43,7 +43,7 @@
   "homepage": "https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-microsoft#readme",
   "dependencies": {
     "@peculiar/asn1-x509": "^3.3.0",
-    "@peculiar/utils": "^4.1.0"
+    "@peculiar/utils": "^4.2.0"
   },
   "peerDependencies": {
     "@peculiar/asn1-schema": "^3.3.0"
