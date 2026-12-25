@@ -4,7 +4,7 @@ import { AsnProp, AsnPropTypes } from "@peculiar/asn1-schema";
  * ```asn1
  * SecurityCategory ::= SEQUENCE {
  *      type      [0]  IMPLICIT OBJECT IDENTIFIER,
- *      value     [1]  ANY DEFINED BY type
+ *      value     [1]  EXPLICIT ANY DEFINED BY type
  * }
  * ```
  */
@@ -18,7 +18,6 @@ export class SecurityCategory {
 
   @AsnProp({
     type: AsnPropTypes.Any,
-    implicit: true,
     context: 1,
   })
   public value = new ArrayBuffer(0);
