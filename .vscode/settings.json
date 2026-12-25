@@ -14,7 +14,6 @@
     "editor.defaultFormatter": "oxc.oxc-vscode"
   },
   "oxc.enable": true,
-  "js/ts.tsdk.path": "node_modules/typescript/lib",
   "files.exclude": {
     "**/.git": true,
     "**/.svn": true,

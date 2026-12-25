@@ -40,6 +40,6 @@
   },
   "homepage": "https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/tls#readme",
   "dependencies": {
-    "@peculiar/utils": "^4.1.0"
+    "@peculiar/utils": "^4.2.0"
   }
 }
