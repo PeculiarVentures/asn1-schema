@@ -101,6 +101,28 @@ describe("Schema", () => {
     }
   });
 
+  it("skips an absent DEFAULT field whose type is a class", () => {
+    class Inner {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 1;
+    }
+    class Test {
+      @AsnProp({ type: Inner, defaultValue: new Inner() })
+      public inner = new Inner();
+
+      @AsnProp({ type: AsnPropTypes.Utf8String })
+      public text = "";
+    }
+
+    const absent = AsnConvert.parse(new Uint8Array([0x30, 0x03, 0x0c, 0x01, 0x61]), Test);
+    expect(absent.inner.value).toBe(1);
+    expect(absent.text).toBe("a");
+
+    const present = AsnConvert.parse(new Uint8Array([0x30, 0x08, 0x30, 0x03, 0x02, 0x01, 0x02, 0x0c, 0x01, 0x61]), Test);
+    expect(present.inner.value).toBe(2);
+    expect(present.text).toBe("a");
+  });
+
   describe.each([
     ["single", undefined],
     ["SEQUENCE OF", "sequence"],

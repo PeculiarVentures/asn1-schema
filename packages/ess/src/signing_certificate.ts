@@ -86,7 +86,7 @@ export class SigningCertificate {
 export class ESSCertIDv2 {
   @AsnProp({
     type: AlgorithmIdentifier,
-    defaultValue: id_sha256,
+    defaultValue: new AlgorithmIdentifier({ algorithm: id_sha256 }),
   })
   public hashAlgorithm?: AlgorithmIdentifier;
 
