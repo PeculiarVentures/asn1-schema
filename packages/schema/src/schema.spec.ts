@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { AsnConvert, AsnProp, AsnPropTypes, AsnType, AsnTypeTypes } from "./index";
+import { AsnArray, AsnConvert, AsnProp, AsnPropTypes, AsnType, AsnTypeTypes } from "./index";
 import { schemaStorage } from "./storage";
 import type { IEmptyConstructor } from "./types";
+
+const hex = (data: ArrayBuffer): string => Buffer.from(data).toString("hex");
 
 describe("Schema", () => {
   it("extending", () => {
@@ -121,6 +123,112 @@ describe("Schema", () => {
     const present = AsnConvert.parse(new Uint8Array([0x30, 0x08, 0x30, 0x03, 0x02, 0x01, 0x02, 0x0c, 0x01, 0x61]), Test);
     expect(present.inner.value).toBe(2);
     expect(present.text).toBe("a");
+  });
+
+  it("matches a DEFAULT SET by its tag and validates its content", () => {
+    @AsnType({ type: AsnTypeTypes.Set })
+    class Inner {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 1;
+    }
+    class Test {
+      @AsnProp({ type: Inner, defaultValue: new Inner() })
+      public inner = new Inner();
+
+      @AsnProp({ type: AsnPropTypes.Utf8String })
+      public text = "";
+    }
+
+    const absent = AsnConvert.parse(new Uint8Array([0x30, 0x03, 0x0c, 0x01, 0x61]), Test);
+    expect(absent.inner.value).toBe(1);
+    expect(absent.text).toBe("a");
+
+    const present = AsnConvert.parse(new Uint8Array([0x30, 0x08, 0x31, 0x03, 0x02, 0x01, 0x02, 0x0c, 0x01, 0x61]), Test);
+    expect(present.inner.value).toBe(2);
+    expect(present.text).toBe("a");
+
+    // a SET with a BOOLEAN instead of the INTEGER
+    expect(() => AsnConvert.parse(new Uint8Array([0x30, 0x08, 0x31, 0x03, 0x01, 0x01, 0xff, 0x0c, 0x01, 0x61]), Test)).toThrow();
+  });
+
+  describe("recursive DEFAULT field", () => {
+    class Leaf {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    it.each([
+      ["untagged", {}, "30080201013003020102"],
+      ["EXPLICIT", { context: 0 }, "300a020101a0053003020102"],
+    ])("%s", (_, options, presentHex) => {
+      class Node {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public value = 0;
+
+        public next?: Node;
+      }
+      AsnProp({ type: Node, defaultValue: new Leaf(), ...options })(Node.prototype, "next");
+
+      const node = new Node();
+      node.value = 1;
+      expect(hex(AsnConvert.serialize(node))).toBe("3003020101");
+      expect(AsnConvert.parse(Buffer.from("3003020101", "hex"), Node).next).toBeUndefined();
+
+      node.next = new Node();
+      node.next.value = 2;
+      expect(hex(AsnConvert.serialize(node))).toBe(presentHex);
+      const parsed = AsnConvert.parse(Buffer.from(presentHex, "hex"), Node);
+      expect(parsed.next).toBeInstanceOf(Node);
+      expect(parsed.next?.value).toBe(2);
+      expect(parsed.next?.next).toBeUndefined();
+    });
+
+    it("repeated", () => {
+      class Tree {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public value = 0;
+
+        public children?: Tree[];
+      }
+      class Trees extends AsnArray<Tree> {}
+      AsnType({ type: AsnTypeTypes.Sequence, itemType: Tree })(Trees);
+      AsnProp({ type: Tree, repeated: "sequence", defaultValue: new Trees() })(Tree.prototype, "children");
+
+      const tree = new Tree();
+      tree.value = 1;
+      tree.children = new Trees();
+      expect(hex(AsnConvert.serialize(tree))).toBe("3003020101");
+      expect(AsnConvert.parse(Buffer.from("3003020101", "hex"), Tree).children).toBeUndefined();
+
+      const child = new Tree();
+      child.value = 2;
+      tree.children = new Trees([child, child]);
+      expect(hex(AsnConvert.serialize(tree))).toBe("300f020101300a30030201023003020102");
+      const parsed = AsnConvert.parse(AsnConvert.serialize(tree), Tree);
+      expect(parsed.children?.map((o) => o.value)).toEqual([2, 2]);
+    });
+
+    it("mutual", () => {
+      class A {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public value = 0;
+
+        public b?: B;
+      }
+      class B {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public value = 0;
+
+        public a?: A;
+      }
+      AsnProp({ type: B, defaultValue: new Leaf() })(A.prototype, "b");
+      AsnProp({ type: A, defaultValue: new Leaf() })(B.prototype, "a");
+
+      const parsed = AsnConvert.parse(Buffer.from("300d02010130080201023003020103", "hex"), A);
+      expect(parsed.b?.a?.value).toBe(3);
+      expect(parsed.b?.a?.b).toBeUndefined();
+      expect(hex(AsnConvert.serialize(parsed))).toBe("300d02010130080201023003020103");
+    });
   });
 
   describe.each([

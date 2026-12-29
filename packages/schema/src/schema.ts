@@ -90,15 +90,20 @@ export class AsnSchemaStorage {
       } else if (isConvertible(item.type)) {
         const instance: IAsnConvertible = new item.type();
         asn1Item = instance.toSchema(name);
-      } else if (optional || implicit) {
-        // For OPTIONAL, DEFAULT and CONSTRUCTED properties we need to validate schema
+      } else if (!item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated) {
+        // Match the outer tag here. The parser validates the selected value.
+        const type = this.get(item.type).type;
+        const Block = type === AsnTypeTypes.Sequence ? asn1js.Sequence : type === AsnTypeTypes.Set ? asn1js.Set : asn1js.Any;
+        asn1Item = new Block({ name });
+      } else if (item.optional || implicit) {
+        // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
         // `UserNotice` has two OPTIONAL properties, without correct schema validation it
         // assigns `explicitText` to `noticeRef`
         const itemSchema = this.get(item.type); // throws if the type has no schema
         // The fields of an IMPLICIT structure are embedded in the tagged block, so its schema is always needed
         const embedded = implicit && !item.repeated;
-        if (!embedded && (!optional || itemSchema.type === AsnTypeTypes.Choice)) {
+        if (!embedded && (!item.optional || itemSchema.type === AsnTypeTypes.Choice)) {
           // ASN1.js doesn't assign CHOICE to named property
           // Use ANY block to fix it
           asn1Item = new asn1js.Any({ name });
