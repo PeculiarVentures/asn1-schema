@@ -11,6 +11,21 @@ describe("RSAES-OAEP params", () => {
     expect(Buffer.from(der).toString("hex")).toBe("3000");
   });
 
+  it("uses an empty label by default", () => {
+    const params = AsnConvert.parse(Buffer.from("3000", "hex"), RsaEsOaepParams);
+
+    // OCTET STRING (0 byte)
+    expect(Buffer.from(params.pSourceAlgorithm.parameters!).toString("hex")).toBe("0400");
+  });
+
+  it("keeps a label that is the SHA-1 hash of an empty string", () => {
+    const hex = "3025a223302106092a864886f70d0101090414da39a3ee5e6b4b0d3255bfef95601890afd80709";
+
+    const params = AsnConvert.parse(Buffer.from(hex, "hex"), RsaEsOaepParams);
+
+    expect(Buffer.from(AsnConvert.serialize(params)).toString("hex")).toBe(hex);
+  });
+
   it("serialize hash:md5 ", () => {
     const params = new RsaEsOaepParams({
       hashAlgorithm: new AlgorithmIdentifier({
