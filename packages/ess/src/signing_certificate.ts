@@ -1,4 +1,4 @@
-import { AsnProp, AsnPropTypes, OctetString } from "@peculiar/asn1-schema";
+import { AsnProp, AsnPropTypes, AsnIntegerArrayBufferConverter, OctetString } from "@peculiar/asn1-schema";
 import { AlgorithmIdentifier, type CertificateSerialNumber, GeneralNames, PolicyInformation } from "@peculiar/asn1-x509";
 import { id_sha256 } from "@peculiar/asn1-rsa";
 import type { Hash } from "./types";
@@ -15,7 +15,10 @@ export class IssuerSerial {
   @AsnProp({ type: GeneralNames })
   public issuer: GeneralNames = new GeneralNames();
 
-  @AsnProp({ type: AsnPropTypes.Integer })
+  @AsnProp({
+    type: AsnPropTypes.Integer,
+    converter: AsnIntegerArrayBufferConverter,
+  })
   public serialNumber: CertificateSerialNumber = new ArrayBuffer(0);
 
   constructor(params: Partial<IssuerSerial> = {}) {
