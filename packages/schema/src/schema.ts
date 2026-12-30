@@ -24,8 +24,26 @@ export interface IAsnSchema {
 
 export type AsnSchemaType = asn1js.Sequence | asn1js.Set | asn1js.Choice;
 
+interface RecursionVertex {
+  index: number;
+  lowLink: number;
+  recursive?: boolean;
+}
+
+interface RecursionFrame {
+  vertex: RecursionVertex;
+  items: IAsnSchemaItem[];
+  next: number;
+  selfLoop: boolean;
+}
+
+type RecursionAnalysis = Map<IEmptyConstructor, RecursionVertex>;
+
 export class AsnSchemaStorage {
   protected items = new WeakMap<object, IAsnSchema>();
+
+  /** Results of `isRecursive`, passed by `create` to its nested call */
+  private nestedVertices?: RecursionAnalysis;
 
   public has(target: object): boolean {
     return this.items.has(target);
@@ -69,6 +87,9 @@ export class AsnSchemaStorage {
   }
 
   public create(target: object, useNames: boolean): AsnSchemaType {
+    // Taken at once, so that any other call starts a new analysis. Schemas can change between two builds.
+    const vertices: RecursionAnalysis = this.nestedVertices ?? new Map();
+    this.nestedVertices = undefined;
     const schema = this.items.get(target) || this.createDefault(target);
 
     const asn1Value = [];
@@ -99,8 +120,12 @@ export class AsnSchemaStorage {
           asn1Item = this.createByTag(item.type, item.repeated ? "" : name);
         } else if (!embedded && !item.optional) {
           asn1Item = new asn1js.Any({ name });
+        } else if (hasContext && itemSchema.type !== AsnTypeTypes.Choice && this.isRecursive(item.type, itemSchema, vertices)) {
+          // The context tag identifies the field, and the parser validates its content with the schema of the type
+          asn1Item = this.createByTag(item.type, name);
         } else {
           // Without names: `compareSchema` would assign the nested fields to the fields of `target`
+          this.nestedVertices = vertices;
           asn1Item = this.create(item.type, false);
           asn1Item.name = name;
         }
@@ -193,6 +218,75 @@ export class AsnSchemaStorage {
       default:
         throw new Error("Unsupported ASN1 type in use");
     }
+  }
+
+  /**
+   * Checks whether `create` would have to include the schema of a SEQUENCE or SET type in itself.
+   * Uses Tarjan's algorithm, so one build looks into each type once.
+   */
+  private isRecursive(type: IEmptyConstructor, schema: IAsnSchema, vertices: RecursionAnalysis): boolean {
+    const known = vertices.get(type);
+    if (known) {
+      return known.recursive!;
+    }
+
+    const frames: RecursionFrame[] = [];
+    const active: RecursionVertex[] = [];
+    function visit(type: IEmptyConstructor, schema: IAsnSchema): RecursionVertex {
+      const vertex = { index: vertices.size, lowLink: vertices.size };
+      vertices.set(type, vertex);
+      active.push(vertex);
+      frames.push({ vertex, items: Object.values(schema.items), next: 0, selfLoop: false });
+      return vertex;
+    }
+
+    const root = visit(type, schema);
+    // Keep the next item in each frame so a deep graph needs no recursive calls.
+    while (frames.length) {
+      const frame = frames[frames.length - 1];
+      const { vertex } = frame;
+      if (frame.next === frame.items.length) {
+        if (vertex.lowLink === vertex.index) {
+          // Pop only this component. A path into a cycle does not make its source recursive.
+          const recursive = frame.selfLoop || active[active.length - 1] !== vertex;
+          let member: RecursionVertex;
+          do {
+            member = active.pop()!;
+            member.recursive = recursive;
+          } while (member !== vertex);
+        }
+        frames.pop();
+        const parent = frames[frames.length - 1]?.vertex;
+        if (parent) {
+          parent.lowLink = Math.min(parent.lowLink, vertex.lowLink);
+        }
+        continue;
+      }
+
+      const item = frame.items[frame.next++];
+      if (typeof item.type === "number" || isConvertible(item.type)) {
+        continue;
+      }
+      const isEmbedded = item.context !== null && item.context !== undefined && !!item.implicit && !item.repeated;
+      if (!isEmbedded && !item.optional) {
+        continue; // matched as ANY
+      }
+      if (!this.has(item.type)) {
+        continue; // `create` reports a type without a schema if it has to expand the field
+      }
+      const child = vertices.get(item.type);
+      if (!child) {
+        const childSchema = this.get(item.type);
+        if (childSchema.type !== AsnTypeTypes.Choice) {
+          visit(item.type, childSchema);
+        }
+      } else if (child.recursive === undefined) {
+        // Finished components cannot change this component's low link.
+        vertex.lowLink = Math.min(vertex.lowLink, child.index);
+        frame.selfLoop ||= child === vertex;
+      }
+    }
+    return root.recursive!;
   }
 
   /**
