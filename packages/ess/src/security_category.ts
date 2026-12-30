@@ -4,7 +4,7 @@ import { AsnProp, AsnPropTypes, AsnType, AsnTypeTypes, AsnArray } from "@peculia
  * ```asn1
  * SecurityCategory ::= SEQUENCE {
  *   type  [0] OBJECT IDENTIFIER,
- *   value [1] ANY DEFINED BY type -- defined by type
+ *   value [1] EXPLICIT ANY DEFINED BY type -- defined by type
  * }
  * ```
  */
@@ -19,9 +19,8 @@ export class SecurityCategory {
   @AsnProp({
     type: AsnPropTypes.Any,
     context: 1,
-    implicit: true,
   })
-  public value: ArrayBuffer = new ArrayBuffer(0);
+  public value: ArrayBuffer | null = new ArrayBuffer(0);
 
   constructor(params: Partial<SecurityCategory> = {}) {
     Object.assign(this, params);
