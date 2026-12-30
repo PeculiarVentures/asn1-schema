@@ -99,6 +99,9 @@ export class AsnSchemaStorage {
           asn1Item = this.createByTag(item.type, item.repeated ? "" : name);
         } else if (!embedded && !item.optional) {
           asn1Item = new asn1js.Any({ name });
+        } else if (hasContext && itemSchema.type !== AsnTypeTypes.Choice && this.isRecursive(item.type)) {
+          // The context tag identifies the field, and the parser validates its content with the schema of the type
+          asn1Item = this.createByTag(item.type, name);
         } else {
           // Without names: `compareSchema` would assign the nested fields to the fields of `target`
           asn1Item = this.create(item.type, false);
@@ -193,6 +196,34 @@ export class AsnSchemaStorage {
       default:
         throw new Error("Unsupported ASN1 type in use");
     }
+  }
+
+  /**
+   * Checks whether `create` would have to include the schema of a SEQUENCE or SET type in itself
+   */
+  private isRecursive(type: IEmptyConstructor): boolean {
+    const types = new Set([type]);
+    // The loop also visits the types added on the way
+    for (const current of types) {
+      const schema = this.get(current);
+      for (const item of Object.values(schema.items)) {
+        if (typeof item.type === "number" || isConvertible(item.type)) {
+          continue;
+        }
+        const isEmbedded = item.context !== null && item.context !== undefined && !!item.implicit && !item.repeated;
+        if (!isEmbedded && !item.optional) {
+          continue; // matched as ANY
+        }
+        if (this.get(item.type).type === AsnTypeTypes.Choice) {
+          continue; // An OPTIONAL one is matched by its tags, and an IMPLICIT tag on a CHOICE is not valid ASN.1
+        }
+        if (item.type === type) {
+          return true;
+        }
+        types.add(item.type);
+      }
+    }
+    return false;
   }
 
   /**
