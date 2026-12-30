@@ -1,3 +1,4 @@
+import { Integer, type Sequence } from "asn1js";
 import { describe, expect, it, vi } from "vitest";
 import { AsnChoiceType, AsnParser, AsnProp, AsnPropTypes, AsnSchemaValidationError, AsnSerializer, AsnType, AsnTypeTypes } from "./index";
 import { schemaStorage } from "./storage";
@@ -187,6 +188,149 @@ it("expands both sibling fields of the same non-recursive type", () => {
   expect(pair.first.value).toBe(1);
   expect(pair.second.value).toBe(2);
   expect(serialize(pair)).toBe(hex);
+});
+
+it("uses linear schema lookups for an acyclic chain", () => {
+  const [short, long] = [64, 128].map((length) => {
+    const types = Array.from({ length }, () => class {});
+    for (const [index, type] of types.entries()) {
+      AsnProp({ type: AsnPropTypes.Integer })(type.prototype, "value");
+      const child = types[index + 1];
+      if (child) {
+        AsnProp({ type: child, context: 0, implicit: true, optional: true })(type.prototype, "child");
+      }
+    }
+
+    const get = vi.spyOn(schemaStorage, "get");
+    try {
+      schemaStorage.create(types[0], true);
+      return get.mock.calls.length;
+    } finally {
+      get.mockRestore();
+    }
+  });
+
+  expect(long).toBeLessThanOrEqual(2 * short + 8);
+});
+
+it("expands a type leading into a cycle and matches the cycle members by tag", () => {
+  class Branch {
+    @AsnProp({ type: AsnPropTypes.Integer })
+    public value = 0;
+
+    @AsnProp({ type: Left, context: 0, implicit: true, optional: true })
+    public left?: Left;
+
+    @AsnProp({ type: Right, context: 1, implicit: true, optional: true })
+    public right?: Right;
+  }
+
+  class Root {
+    @AsnProp({ type: Branch, context: 2, implicit: true, optional: true })
+    public branch?: Branch;
+  }
+
+  expect(schemaStorage.create(Root, true)).toMatchObject({
+    valueBlock: {
+      value: [
+        {
+          idBlock: { tagClass: 3, tagNumber: 2 },
+          valueBlock: {
+            value: [
+              { idBlock: { tagClass: 1, tagNumber: 2 } },
+              { idBlock: { tagClass: 3, tagNumber: 0 }, valueBlock: { value: [] } },
+              { idBlock: { tagClass: 3, tagNumber: 1 }, valueBlock: { value: [] } },
+            ],
+          },
+        },
+      ],
+    },
+  });
+});
+
+it("does not need the schemas of all types which a recursive child refers to", () => {
+  class Undecorated {}
+
+  class Node {
+    @AsnProp({ type: AsnPropTypes.Integer })
+    public value = 0;
+
+    public next?: Node;
+
+    @AsnProp({ type: Undecorated, context: 1, implicit: true, optional: true })
+    public extra?: Undecorated;
+  }
+  AsnProp({ type: Node, context: 0, implicit: true, optional: true })(Node.prototype, "next");
+
+  class Root {
+    @AsnProp({ type: Node, context: 0, implicit: true, optional: true })
+    public node?: Node;
+  }
+
+  expect(AsnParser.parse(Buffer.from("3000", "hex"), Root).node).toBeUndefined();
+});
+
+it("checks for recursion again when a schema has changed", () => {
+  class Child {}
+
+  class Node {
+    @AsnProp({ type: AsnPropTypes.Integer })
+    public value = 0;
+  }
+  AsnProp({ type: Node, context: 0, implicit: true, optional: true })(Child.prototype, "node");
+
+  class Root {
+    @AsnProp({ type: Child, context: 0, implicit: true, optional: true })
+    public child?: Child;
+  }
+
+  const createChild = () => (schemaStorage.create(Root, true) as Sequence).valueBlock.value[0];
+  expect(createChild()).toMatchObject({ valueBlock: { value: [{ idBlock: { tagNumber: 0 } }] } });
+  AsnProp({ type: Child, context: 1, implicit: true, optional: true })(Node.prototype, "child");
+  expect(createChild()).toMatchObject({ valueBlock: { value: [] } });
+});
+
+it("does not share the results with a schema created by a converter", () => {
+  class Child {}
+
+  class Node {
+    @AsnProp({ type: AsnPropTypes.Integer })
+    public value = 0;
+  }
+  AsnProp({ type: Node, context: 0, implicit: true, optional: true })(Child.prototype, "node");
+
+  class Other {
+    @AsnProp({ type: Child, context: 0, implicit: true, optional: true })
+    public child?: Child;
+  }
+
+  let other: Sequence | undefined;
+  class Converter {
+    public toSchema(name: string): Integer {
+      AsnProp({ type: Child, context: 1, implicit: true, optional: true })(Node.prototype, "child");
+      other = schemaStorage.create(Other, true) as Sequence;
+      return new Integer({ name });
+    }
+
+    public fromASN(): this {
+      return this;
+    }
+
+    public toASN(): Integer {
+      return new Integer();
+    }
+  }
+
+  class Root {
+    @AsnProp({ type: Child, context: 0, implicit: true, optional: true })
+    public child?: Child;
+
+    @AsnProp({ type: Converter })
+    public converter = new Converter();
+  }
+
+  schemaStorage.create(Root, true);
+  expect(other?.valueBlock.value[0]).toMatchObject({ valueBlock: { value: [] } });
 });
 
 it("does not expand types which refer to each other", () => {
