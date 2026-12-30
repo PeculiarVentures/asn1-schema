@@ -104,4 +104,24 @@ describe("crl", () => {
     const crlReason = AsnConvert.parse(crlReasonExt!.extnValue, asn1X509.CRLReason);
     expect(crlReason.reason).toBe(asn1X509.CRLReasons.cessationOfOperation);
   });
+
+  describe("TBSCertList without nextUpdate", () => {
+    it("keeps revokedCertificates", () => {
+      const hex = "3031020101300506032b65703000170d3236303130313030303030305a3014301202010a170d3236303230313030303030305a";
+      const tbs = AsnConvert.parse(encoding.hex.decode(hex), asn1X509.TBSCertList);
+
+      expect(tbs.nextUpdate).toBeUndefined();
+      expect(tbs.revokedCertificates).toHaveLength(1);
+      expect(encoding.hex.encode(AsnConvert.serialize(tbs))).toBe(hex);
+    });
+
+    it("keeps crlExtensions", () => {
+      const hex = "302b020101300506032b65703000170d3236303130313030303030305aa00e300c300a0603551d140403020103";
+      const tbs = AsnConvert.parse(encoding.hex.decode(hex), asn1X509.TBSCertList);
+
+      expect(tbs.nextUpdate).toBeUndefined();
+      expect(tbs.crlExtensions).toHaveLength(1);
+      expect(encoding.hex.encode(AsnConvert.serialize(tbs))).toBe(hex);
+    });
+  });
 });
