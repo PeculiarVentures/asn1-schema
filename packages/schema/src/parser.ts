@@ -53,10 +53,9 @@ export class AsnParser {
         targetSchema = choiceResult.targetSchema;
       }
 
-      // Handle SEQUENCE types with special logic
-      const sequenceResult = this.handleSequenceTypes(asn1Schema, schema, target, targetSchema);
+      const comparedSchema = this.compareSchema(asn1Schema, target, targetSchema);
       const res = new target() as unknown as Record<string, unknown>;
-      this.clearChoiceProperties(res, schema, (key) => Boolean((sequenceResult.result as any)[key]));
+      this.clearChoiceProperties(res, schema, (key) => Boolean((comparedSchema.result as any)[key]));
 
       // Handle array types
       if (isTypeOfArray(target)) {
@@ -64,7 +63,7 @@ export class AsnParser {
       }
 
       // Process schema items
-      this.processSchemaItems(schema, sequenceResult, res, options);
+      this.processSchemaItems(schema, comparedSchema, res, options);
 
       return res;
     } catch (error) {
@@ -144,33 +143,14 @@ export class AsnParser {
   }
 
   /**
-   * Handles SEQUENCE types with schema comparison
+   * Compares the ASN.1 value with the schema of the target
    */
-  private static handleSequenceTypes(
-    asn1Schema: asn1js.AsnType,
-
-    schema: any,
-
-    target: IEmptyConstructor<any>,
-    targetSchema: AsnSchemaType,
-  ): asn1js.CompareSchemaResult {
-    if (schema.type === AsnTypeTypes.Sequence) {
-      // Try normal schema comparison
-      const asn1ComparedSchema = asn1js.compareSchema({} as unknown as asn1js.AsnType, asn1Schema, targetSchema);
-
-      if (!asn1ComparedSchema.verified) {
-        throw new AsnSchemaValidationError(`Data does not match to ${target.name} ASN1 schema.${asn1ComparedSchema.result.error ? ` ${asn1ComparedSchema.result.error}` : ""}`);
-      }
-
-      return asn1ComparedSchema;
-    } else {
-      // Check the schema is valid for non-SEQUENCE types
-      const asn1ComparedSchema = asn1js.compareSchema({} as unknown as asn1js.AsnType, asn1Schema, targetSchema);
-      if (!asn1ComparedSchema.verified) {
-        throw new AsnSchemaValidationError(`Data does not match to ${target.name} ASN1 schema.${asn1ComparedSchema.result.error ? ` ${asn1ComparedSchema.result.error}` : ""}`);
-      }
-      return asn1ComparedSchema;
+  private static compareSchema(asn1Schema: asn1js.AsnType, target: IEmptyConstructor<any>, targetSchema: AsnSchemaType): asn1js.CompareSchemaResult {
+    const asn1ComparedSchema = asn1js.compareSchema({} as unknown as asn1js.AsnType, asn1Schema, targetSchema);
+    if (!asn1ComparedSchema.verified) {
+      throw new AsnSchemaValidationError(`Data does not match to ${target.name} ASN1 schema.${asn1ComparedSchema.result.error ? ` ${asn1ComparedSchema.result.error}` : ""}`);
     }
+    return asn1ComparedSchema;
   }
 
   /**
