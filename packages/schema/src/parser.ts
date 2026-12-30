@@ -144,7 +144,7 @@ export class AsnParser {
   }
 
   /**
-   * Handles SEQUENCE types with optional CHOICE fields and schema comparison
+   * Handles SEQUENCE types with schema comparison
    */
   private static handleSequenceTypes(
     asn1Schema: asn1js.AsnType,
@@ -171,18 +171,6 @@ export class AsnParser {
       }
       return asn1ComparedSchema;
     }
-  }
-
-  /**
-   * Checks if a schema item is an optional CHOICE field
-   */
-  private static isOptionalChoiceField(schemaItem: any): boolean {
-    return (
-      schemaItem.optional &&
-      typeof schemaItem.type === "function" &&
-      schemaStorage.has(schemaItem.type as IEmptyConstructor) &&
-      schemaStorage.get(schemaItem.type as IEmptyConstructor).type === AsnTypeTypes.Choice
-    );
   }
 
   /**
@@ -401,27 +389,15 @@ export class AsnParser {
     } else {
       const valueToProcess = this.handleImplicitTagging(asn1SchemaValue, schemaItem, schemaItemType);
 
-      // Handle optional CHOICE with try/catch
-      if (this.isOptionalChoiceField(schemaItem)) {
-        try {
-          return this.fromASN(valueToProcess, schemaItemType, options);
-        } catch (err) {
-          if (err instanceof AsnSchemaValidationError && /Wrong values for Choice type/.test(err.message)) {
-            return undefined; // Skip this optional CHOICE field
-          }
-          throw err;
-        }
-      } else {
-        const parsedValue = this.fromASN(valueToProcess, schemaItemType, options);
-        // If raw is requested, return an object with value and raw
-        if (schemaItem.raw) {
-          return {
-            value: parsedValue,
-            raw: asn1SchemaValue.valueBeforeDecodeView,
-          };
-        }
-        return parsedValue;
+      const parsedValue = this.fromASN(valueToProcess, schemaItemType, options);
+      // If raw is requested, return an object with value and raw
+      if (schemaItem.raw) {
+        return {
+          value: parsedValue,
+          raw: asn1SchemaValue.valueBeforeDecodeView,
+        };
       }
+      return parsedValue;
     }
   }
 

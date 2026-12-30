@@ -79,22 +79,10 @@ export class AsnSchemaStorage {
       const implicit = hasContext && !!item.implicit;
       const optional = !!item.optional || item.defaultValue !== undefined;
       let asn1Item: asn1js.AsnSchemaType;
-      if (typeof item.type === "number") {
-        // type is AsnPropType Enum
-        const Asn1TypeName = AsnPropTypes[item.type];
-        const Asn1Type = (asn1js as unknown as Record<string, typeof asn1js.BaseBlock>)[Asn1TypeName];
-        if (!Asn1Type) {
-          throw new Error(`Cannot get ASN1 class by name '${Asn1TypeName}'`);
-        }
-        asn1Item = new Asn1Type({ name });
-      } else if (isConvertible(item.type)) {
-        const instance: IAsnConvertible = new item.type();
-        asn1Item = instance.toSchema(name);
-      } else if (!item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated) {
-        // Match the outer tag here. The parser validates the selected value.
-        const type = this.get(item.type).type;
-        const Block = type === AsnTypeTypes.Sequence ? asn1js.Sequence : type === AsnTypeTypes.Set ? asn1js.Set : asn1js.Any;
-        asn1Item = new Block({ name });
+      // The parser validates the content of an untagged DEFAULT class
+      const isUntaggedDefault = !item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated;
+      if (typeof item.type === "number" || isConvertible(item.type) || isUntaggedDefault) {
+        asn1Item = this.createByTag(item.type, name);
       } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
@@ -103,9 +91,11 @@ export class AsnSchemaStorage {
         const itemSchema = this.get(item.type); // throws if the type has no schema
         // The fields of an IMPLICIT structure are embedded in the tagged block, so its schema is always needed
         const embedded = implicit && !item.repeated;
-        if (!embedded && (!item.optional || itemSchema.type === AsnTypeTypes.Choice)) {
-          // ASN1.js doesn't assign CHOICE to named property
-          // Use ANY block to fix it
+        if (!embedded && item.optional && itemSchema.type === AsnTypeTypes.Choice) {
+          // An ANY block would take the next field when the CHOICE is absent
+          // The name of a repeated field is set on its container, not on its items
+          asn1Item = this.createByTag(item.type, item.repeated ? "" : name);
+        } else if (!embedded && !item.optional) {
           asn1Item = new asn1js.Any({ name });
         } else {
           // Without names: `compareSchema` would assign the nested fields to the fields of `target`
@@ -201,6 +191,52 @@ export class AsnSchemaStorage {
       default:
         throw new Error("Unsupported ASN1 type in use");
     }
+  }
+
+  /**
+   * Creates a schema which matches the outer tag of the type only
+   *
+   * The parser validates the selected value. Expanding the fields here would overflow the stack for recursive types.
+   */
+  private createByTag(type: AsnPropTypes | IEmptyConstructor, name: string): asn1js.AsnSchemaType {
+    if (typeof type === "number") {
+      const Asn1TypeName = AsnPropTypes[type];
+      const Asn1Type = (asn1js as unknown as Record<string, typeof asn1js.BaseBlock>)[Asn1TypeName];
+      if (!Asn1Type) {
+        throw new Error(`Cannot get ASN1 class by name '${Asn1TypeName}'`);
+      }
+      return new Asn1Type({ name });
+    }
+    if (isConvertible(type)) {
+      const instance: IAsnConvertible = new type();
+      return instance.toSchema(name);
+    }
+
+    const schema = this.get(type);
+
+    if (schema.type === AsnTypeTypes.Sequence) {
+      return new asn1js.Sequence({ name });
+    }
+    if (schema.type === AsnTypeTypes.Set) {
+      return new asn1js.Set({ name });
+    }
+
+    // Name each alternative, because ASN1.js doesn't assign CHOICE to named property
+    const alternatives: asn1js.AsnSchemaType[] = [];
+    for (const key in schema.items) {
+      const item = schema.items[key];
+      if (item.context !== null && item.context !== undefined) {
+        const isPrimitive = !!item.implicit && !item.repeated && (typeof item.type === "number" || isConvertible(item.type));
+        const Block = isPrimitive ? asn1js.Primitive : asn1js.Constructed;
+        alternatives.push(new Block({ name, idBlock: { tagClass: 3, tagNumber: item.context } }));
+      } else if (item.repeated) {
+        const Container = item.repeated === "set" ? asn1js.Set : asn1js.Sequence;
+        alternatives.push(new Container({ name }));
+      } else {
+        alternatives.push(this.createByTag(item.type, name));
+      }
+    }
+    return new asn1js.Choice({ value: alternatives as asn1js.BaseBlock[] });
   }
 
   public set(target: object, schema: IAsnSchema): this {
