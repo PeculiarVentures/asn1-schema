@@ -43,5 +43,18 @@ describe("Microsoft X509", () => {
       expect(enrollCertType.toString()).toBe("certType");
       // console.log(enrollCertType);
     });
+
+    it("CertificateTemplateName", () => {
+      const hex = "300a0c086365727454797065";
+      const enrollCertType = AsnConvert.parse(Buffer.from(hex, "hex"), EnrollCertTypeChoice);
+      expect(enrollCertType.name).toBeUndefined();
+      expect(enrollCertType.spec?.name).toBe("certType");
+      expect(Buffer.from(AsnConvert.serialize(enrollCertType)).toString("hex")).toBe(hex);
+    });
+
+    it("rejects a value matching no alternative", () => {
+      // an INTEGER
+      expect(() => AsnConvert.parse(Buffer.from("020101", "hex"), EnrollCertTypeChoice)).toThrow("Data does not match to EnrollCertTypeChoice ASN1 schema");
+    });
   });
 });
