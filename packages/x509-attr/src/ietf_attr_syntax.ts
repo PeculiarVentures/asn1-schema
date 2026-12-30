@@ -1,4 +1,4 @@
-import { AsnProp, OctetString, AsnPropTypes } from "@peculiar/asn1-schema";
+import { AsnProp, AsnPropTypes, AsnType, AsnTypeTypes, OctetString } from "@peculiar/asn1-schema";
 import { GeneralNames } from "@peculiar/asn1-x509";
 
 /**
@@ -9,9 +9,10 @@ import { GeneralNames } from "@peculiar/asn1-x509";
  *                    string    UTF8String
  * ```
  */
+@AsnType({ type: AsnTypeTypes.Choice })
 export class IetfAttrSyntaxValueChoices {
   @AsnProp({ type: OctetString })
-  public cotets?: OctetString;
+  public octets?: OctetString;
 
   @AsnProp({ type: AsnPropTypes.ObjectIdentifier })
   public oid?: string;
