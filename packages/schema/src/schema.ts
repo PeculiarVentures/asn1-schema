@@ -24,6 +24,8 @@ export interface IAsnSchema {
 
 export type AsnSchemaType = asn1js.Sequence | asn1js.Set | asn1js.Choice;
 
+const asn1Types = asn1js as unknown as Partial<Record<string, typeof asn1js.BaseBlock>>;
+
 export class AsnSchemaStorage {
   protected items = new WeakMap<object, IAsnSchema>();
 
@@ -82,7 +84,7 @@ export class AsnSchemaStorage {
       if (typeof item.type === "number") {
         // type is AsnPropType Enum
         const Asn1TypeName = AsnPropTypes[item.type];
-        const Asn1Type = (asn1js as unknown as Record<string, typeof asn1js.BaseBlock>)[Asn1TypeName];
+        const Asn1Type = asn1Types[Asn1TypeName];
         if (!Asn1Type) {
           throw new Error(`Cannot get ASN1 class by name '${Asn1TypeName}'`);
         }
@@ -92,9 +94,10 @@ export class AsnSchemaStorage {
         asn1Item = instance.toSchema(name);
       } else if (!item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated) {
         // Match the outer tag here. The parser validates the selected value.
-        const type = this.get(item.type).type;
-        const Block = type === AsnTypeTypes.Sequence ? asn1js.Sequence : type === AsnTypeTypes.Set ? asn1js.Set : asn1js.Any;
-        asn1Item = new Block({ name });
+        const itemSchema = this.get(item.type);
+        const Block = itemSchema.type === AsnTypeTypes.Sequence ? asn1js.Sequence : itemSchema.type === AsnTypeTypes.Set ? asn1js.Set : asn1js.Any;
+        const matchers = itemSchema.type === AsnTypeTypes.Choice && schema.type !== AsnTypeTypes.Choice ? this.getChoiceMatchers(itemSchema, name) : undefined;
+        asn1Item = matchers ? new asn1js.Choice({ value: matchers }) : new Block({ name });
       } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
@@ -206,6 +209,50 @@ export class AsnSchemaStorage {
   public set(target: object, schema: IAsnSchema): this {
     this.items.set(target, schema);
     return this;
+  }
+
+  private getChoiceMatchers(schema: IAsnSchema, name: string, ancestors: IAsnSchema[] = []): asn1js.BaseBlock[] | undefined {
+    if (ancestors.includes(schema)) {
+      return;
+    }
+    const matchers: asn1js.BaseBlock[] = [];
+    for (const { type, context, repeated } of Object.values(schema.items)) {
+      let block: asn1js.BaseBlock | undefined;
+      if (context !== null && context !== undefined) {
+        block = new asn1js.Primitive({ idBlock: { tagClass: 3, tagNumber: context } });
+      } else if (repeated) {
+        block = repeated === "set" ? new asn1js.Set() : new asn1js.Sequence();
+      } else if (typeof type === "number") {
+        const Block = asn1Types[AsnPropTypes[type]];
+        block = Block && new Block();
+      } else if (isConvertible(type)) {
+        try {
+          block = new type().toSchema("");
+        } catch {
+          return; // The converter cannot provide a tag from its default instance.
+        }
+      } else {
+        const nested = this.items.get(type);
+        if (nested?.type === AsnTypeTypes.Choice) {
+          const alternatives = this.getChoiceMatchers(nested, name, [...ancestors, schema]);
+          if (!alternatives) {
+            return;
+          }
+          matchers.push(...alternatives);
+          continue;
+        }
+        block = nested?.type === AsnTypeTypes.Sequence ? new asn1js.Sequence() : nested?.type === AsnTypeTypes.Set ? new asn1js.Set() : undefined;
+      }
+
+      const id = block?.idBlock;
+      if (!id || id.isHexOnly || id.tagClass < 1 || id.tagClass > 4 || !Number.isSafeInteger(id.tagNumber) || id.tagNumber < 0) {
+        return; // An unknown tag (including ANY) makes the whole CHOICE open-ended.
+      }
+      // compareSchema captures the alternative's name and checks the constructed bit.
+      const idBlock = { tagClass: id.tagClass, tagNumber: id.tagNumber };
+      matchers.push(new asn1js.Primitive({ name, idBlock }), new asn1js.Constructed({ name, idBlock }));
+    }
+    return matchers;
   }
 
   protected findParentSchema(target: object): IAsnSchema | null {
