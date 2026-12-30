@@ -77,6 +77,7 @@ export class AsnSchemaStorage {
       const name = useNames ? key : "";
       const hasContext = item.context !== null && item.context !== undefined;
       const implicit = hasContext && !!item.implicit;
+      const optional = !!item.optional || item.defaultValue !== undefined;
       let asn1Item: asn1js.AsnSchemaType;
       if (typeof item.type === "number") {
         // type is AsnPropType Enum
@@ -89,6 +90,11 @@ export class AsnSchemaStorage {
       } else if (isConvertible(item.type)) {
         const instance: IAsnConvertible = new item.type();
         asn1Item = instance.toSchema(name);
+      } else if (!item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated) {
+        // Match the outer tag here. The parser validates the selected value.
+        const type = this.get(item.type).type;
+        const Block = type === AsnTypeTypes.Sequence ? asn1js.Sequence : type === AsnTypeTypes.Set ? asn1js.Set : asn1js.Any;
+        asn1Item = new Block({ name });
       } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
@@ -112,7 +118,6 @@ export class AsnSchemaStorage {
         asn1Item = new asn1js.Any({ name });
         // asn1Item.name = name;
       }
-      const optional = !!item.optional || item.defaultValue !== undefined;
       if (item.repeated) {
         asn1Item.name = ""; // erase name for repeated items
         const Container = item.repeated === "set" ? asn1js.Set : asn1js.Sequence;
