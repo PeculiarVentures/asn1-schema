@@ -41,7 +41,7 @@ export class AsnSerializer {
     let asn1Value: asn1js.AsnType[] = [];
 
     if (!schema.itemType && schema.type === AsnTypeTypes.Choice) {
-      const selectedChoiceKeys = Object.keys(schema.items).filter((key) => !this.isDefaultOrUnset(schema.items[key], (obj as Record<string, unknown>)[key]));
+      const selectedChoiceKeys = Object.keys(schema.items).filter((key) => !this.isDefaultOrUnset(schema.items[key], key, target, (obj as Record<string, unknown>)[key]));
       if (selectedChoiceKeys.length > 1) {
         throw new Error(`Schema '${target.name}' has wrong data. Choice must have only one selected alternative, but got: ${selectedChoiceKeys.join(", ")}.`);
       }
@@ -68,7 +68,7 @@ export class AsnSerializer {
         const schemaItem = schema.items[key];
         const objProp = (obj as Record<string, unknown>)[key];
 
-        if (this.isDefaultOrUnset(schemaItem, objProp)) {
+        if (this.isDefaultOrUnset(schemaItem, key, target, objProp)) {
           continue; // skip item
         }
 
@@ -144,12 +144,21 @@ export class AsnSerializer {
     return asnSchema;
   }
 
-  private static isDefaultOrUnset(schemaItem: IAsnSchemaItem, objProp: unknown): boolean {
-    return (
-      objProp === undefined ||
-      schemaItem.defaultValue === objProp ||
-      (typeof schemaItem.defaultValue === "object" && typeof objProp === "object" && isArrayEqual(this.serialize(schemaItem.defaultValue), this.serialize(objProp)))
-    );
+  private static isSerializable(obj: object): boolean {
+    return isConvertible(obj) || schemaStorage.has(obj.constructor);
+  }
+
+  private static isDefaultOrUnset(schemaItem: IAsnSchemaItem, key: string, target: IEmptyConstructor, objProp: unknown): boolean {
+    const { defaultValue } = schemaItem;
+    if (objProp === undefined || defaultValue === objProp) {
+      return true;
+    }
+    if (schemaItem.repeated && Array.isArray(defaultValue) && Array.isArray(objProp) && !(this.isSerializable(defaultValue) && this.isSerializable(objProp))) {
+      // A plain array has no schema of its own, use the item type and the collection kind of the property
+      // Compare the lengths first: a recursive type would otherwise encode its nested values twice on every level
+      return defaultValue.length === objProp.length && isArrayEqual(this.toAsnItem(schemaItem, key, target, defaultValue).toBER(false), this.toAsnItem(schemaItem, key, target, objProp).toBER(false));
+    }
+    return typeof defaultValue === "object" && typeof objProp === "object" && isArrayEqual(this.serialize(defaultValue), this.serialize(objProp));
   }
 
   // @internal
