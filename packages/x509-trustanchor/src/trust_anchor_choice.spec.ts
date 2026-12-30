@@ -107,4 +107,9 @@ describe("TrustAnchorChoice", () => {
       expect(hex.encode(serialized)).toBe(expectedTrustAnchorChoiceHex);
     });
   });
+
+  it("rejects a value matching no alternative", () => {
+    // [3] instead of [1] or [2]
+    expect(() => AsnConvert.parse(hex.decode("a3023000"), TrustAnchorChoice)).toThrow("Data does not match to TrustAnchorChoice ASN1 schema");
+  });
 });

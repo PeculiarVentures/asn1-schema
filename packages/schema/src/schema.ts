@@ -84,7 +84,7 @@ export class AsnSchemaStorage {
       // An ANY block would also match the alternatives declared after an untagged class
       const isUntaggedAlternative = schema.type === AsnTypeTypes.Choice && !hasContext && !item.repeated;
       if (typeof item.type === "number" || isConvertible(item.type) || isUntaggedDefault || isUntaggedAlternative) {
-        asn1Item = this.createByTag(item.type, name);
+        asn1Item = this.createByTag(item.type, name, new Set([target]));
       } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
         //
@@ -199,8 +199,11 @@ export class AsnSchemaStorage {
    * Creates a schema which matches the outer tag of the type only
    *
    * The parser validates the selected value. Expanding the fields here would overflow the stack for recursive types.
+   * @param type Type of the field or alternative
+   * @param name Name of the field
+   * @param visited CHOICE types already included, to stop on recursive types
    */
-  private createByTag(type: AsnPropTypes | IEmptyConstructor, name: string): asn1js.AsnSchemaType {
+  private createByTag(type: AsnPropTypes | IEmptyConstructor, name: string, visited = new Set<object>()): asn1js.AsnSchemaType {
     if (typeof type === "number") {
       const Asn1TypeName = AsnPropTypes[type];
       const Asn1Type = (asn1js as unknown as Record<string, typeof asn1js.BaseBlock>)[Asn1TypeName];
@@ -223,6 +226,12 @@ export class AsnSchemaStorage {
       return new asn1js.Set({ name });
     }
 
+    // An empty CHOICE matches nothing: the alternatives of this type are already included elsewhere
+    if (visited.has(type)) {
+      return new asn1js.Choice({ value: [] });
+    }
+    visited.add(type);
+
     // Name each alternative, because ASN1.js doesn't assign CHOICE to named property
     const alternatives: asn1js.AsnSchemaType[] = [];
     for (const key in schema.items) {
@@ -235,7 +244,7 @@ export class AsnSchemaStorage {
         const Container = item.repeated === "set" ? asn1js.Set : asn1js.Sequence;
         alternatives.push(new Container({ name }));
       } else {
-        alternatives.push(this.createByTag(item.type, name));
+        alternatives.push(this.createByTag(item.type, name, visited));
       }
     }
     return new asn1js.Choice({ value: alternatives as asn1js.BaseBlock[] });

@@ -296,14 +296,41 @@ describe("Schema", () => {
       public primitive?: number;
     }
 
-    it.each([
+    @AsnType({ type: AsnTypeTypes.Choice })
+    class ReversedChoice {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public primitive?: number;
+
+      @AsnProp({ type: Struct, context: 0 })
+      public explicit?: Struct;
+
+      @AsnProp({ type: Flag })
+      public choice?: Flag;
+
+      @AsnProp({ type: StructSet })
+      public set?: StructSet;
+
+      @AsnProp({ type: Struct })
+      public sequence?: Struct;
+    }
+
+    const alternatives: [string, string, object][] = [
       ["SEQUENCE", "3003020105", { sequence: { value: 5 } }],
       ["SET", "3103020105", { set: { value: 5 } }],
       ["CHOICE", "0101ff", { choice: { flag: true } }],
       ["EXPLICIT", "a0053003020105", { explicit: { value: 5 } }],
       ["primitive", "020105", { primitive: 5 }],
-    ])("parses the %s alternative", (_, encoded, expected) => {
+    ];
+
+    it.each(alternatives)("parses the %s alternative", (_, encoded, expected) => {
       const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), Choice);
+
+      expect(parsed).toEqual(expected);
+      expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
+    });
+
+    it.each(alternatives)("parses the %s alternative in the reversed declaration order", (_, encoded, expected) => {
+      const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), ReversedChoice);
 
       expect(parsed).toEqual(expected);
       expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
@@ -316,6 +343,169 @@ describe("Schema", () => {
     it("rejects an alternative with invalid content", () => {
       // a SEQUENCE with a BOOLEAN instead of the INTEGER
       expect(() => AsnConvert.parse(Buffer.from("30030101ff", "hex"), Choice)).toThrow("Data does not match to Struct ASN1 schema");
+    });
+  });
+
+  describe("CHOICE with an untagged ANY alternative", () => {
+    // The tag of an ANY can't be inferred, so it matches every value and the declaration order matters
+    it("selects ANY when it is declared before the matching alternative", () => {
+      @AsnType({ type: AsnTypeTypes.Choice })
+      class Choice {
+        @AsnProp({ type: AsnPropTypes.Any })
+        public any?: ArrayBuffer;
+
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public integer?: number;
+      }
+
+      const parsed = AsnConvert.parse(Buffer.from("020105", "hex"), Choice);
+
+      expect(hex(parsed.any!)).toBe("020105");
+      expect(parsed.integer).toBeUndefined();
+    });
+
+    describe("declared last", () => {
+      @AsnType({ type: AsnTypeTypes.Choice })
+      class Choice {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public integer?: number;
+
+        @AsnProp({ type: AsnPropTypes.Any })
+        public any?: ArrayBuffer;
+      }
+
+      it("selects the matching alternative", () => {
+        const parsed = AsnConvert.parse(Buffer.from("020105", "hex"), Choice);
+
+        expect(parsed.integer).toBe(5);
+        expect(parsed.any).toBeUndefined();
+      });
+
+      it("selects ANY for the other values", () => {
+        const parsed = AsnConvert.parse(Buffer.from("0101ff", "hex"), Choice);
+
+        expect(parsed.integer).toBeUndefined();
+        expect(hex(parsed.any!)).toBe("0101ff");
+      });
+    });
+  });
+
+  describe("recursive CHOICE", () => {
+    class Struct {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    describe("with context-specific tags", () => {
+      @AsnType({ type: AsnTypeTypes.Choice })
+      class Filter {
+        @AsnProp({ type: Struct })
+        public struct?: Struct;
+
+        @AsnProp({ type: Filter, context: 0, implicit: true, repeated: "set" })
+        public and?: Filter[];
+
+        @AsnProp({ type: Filter, context: 1 })
+        public not?: Filter;
+      }
+
+      it.each([
+        ["struct", "3003020105", { struct: { value: 5 } }],
+        ["and", "a00a30030201053003020106", { and: [{ struct: { value: 5 } }, { struct: { value: 6 } }] }],
+        ["not", "a107a1053003020105", { not: { not: { struct: { value: 5 } } } }],
+      ])("parses the %s alternative", (_, encoded, expected) => {
+        const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), Filter);
+
+        expect(parsed).toEqual(expected);
+        expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
+      });
+
+      it("rejects a value matching no alternative", () => {
+        expect(() => AsnConvert.parse(Buffer.from("a1030101ff", "hex"), Filter)).toThrow("Data does not match to Filter ASN1 schema");
+      });
+    });
+
+    describe("through a SEQUENCE", () => {
+      class Node {
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public value = 0;
+
+        public next?: Link;
+      }
+
+      @AsnType({ type: AsnTypeTypes.Choice })
+      class Link {
+        @AsnProp({ type: Node })
+        public node?: Node;
+
+        @AsnProp({ type: AsnPropTypes.Boolean })
+        public end?: boolean;
+      }
+      // Not a decorator on `next`: Link isn't defined yet when Node is declared
+      AsnProp({ type: Link })(Node.prototype, "next");
+
+      it.each([
+        ["node", "300b02010130060201020101ff", { node: { value: 1, next: { node: { value: 2, next: { end: true } } } } }],
+        ["end", "0101ff", { end: true }],
+      ])("parses the %s alternative", (_, encoded, expected) => {
+        const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), Link);
+
+        expect(parsed).toEqual(expected);
+        expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
+      });
+
+      it("rejects a value matching no alternative", () => {
+        // the next field is a UTF8String
+        expect(() => AsnConvert.parse(Buffer.from("30060201010c0161", "hex"), Link)).toThrow("Data does not match to Link ASN1 schema");
+      });
+    });
+
+    describe("without a tag", () => {
+      class First {
+        public second?: Second;
+
+        @AsnProp({ type: AsnPropTypes.Integer })
+        public integer?: number;
+      }
+
+      @AsnType({ type: AsnTypeTypes.Choice })
+      class Second {
+        @AsnProp({ type: First })
+        public first?: First;
+
+        @AsnProp({ type: AsnPropTypes.Boolean })
+        public boolean?: boolean;
+      }
+      // Not decorators on First: Second isn't defined yet when First is declared
+      AsnProp({ type: Second })(First.prototype, "second");
+      AsnType({ type: AsnTypeTypes.Choice })(First);
+
+      it.each([
+        ["own", "020105", { integer: 5 }],
+        ["nested", "0101ff", { second: { boolean: true } }],
+      ])("parses the %s alternative", (_, encoded, expected) => {
+        const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), First);
+
+        expect(parsed).toEqual(expected);
+        expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
+      });
+
+      it("rejects a value matching no alternative", () => {
+        expect(() => AsnConvert.parse(Buffer.from("0c0161", "hex"), First)).toThrow("Data does not match to First ASN1 schema");
+      });
+
+      it("ignores an alternative which is the CHOICE itself", () => {
+        @AsnType({ type: AsnTypeTypes.Choice })
+        class Self {
+          @AsnProp({ type: Self })
+          public self?: Self;
+
+          @AsnProp({ type: AsnPropTypes.Integer })
+          public integer?: number;
+        }
+
+        expect(AsnConvert.parse(Buffer.from("020105", "hex"), Self)).toEqual({ integer: 5 });
+      });
     });
   });
 
