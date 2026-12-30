@@ -260,6 +260,65 @@ describe("Schema", () => {
     });
   });
 
+  describe("CHOICE with untagged class alternatives", () => {
+    class Struct {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    @AsnType({ type: AsnTypeTypes.Set })
+    class StructSet {
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public value = 0;
+    }
+
+    @AsnType({ type: AsnTypeTypes.Choice })
+    class Flag {
+      @AsnProp({ type: AsnPropTypes.Boolean })
+      public flag?: boolean;
+    }
+
+    @AsnType({ type: AsnTypeTypes.Choice })
+    class Choice {
+      @AsnProp({ type: Struct })
+      public sequence?: Struct;
+
+      @AsnProp({ type: StructSet })
+      public set?: StructSet;
+
+      @AsnProp({ type: Flag })
+      public choice?: Flag;
+
+      @AsnProp({ type: Struct, context: 0 })
+      public explicit?: Struct;
+
+      @AsnProp({ type: AsnPropTypes.Integer })
+      public primitive?: number;
+    }
+
+    it.each([
+      ["SEQUENCE", "3003020105", { sequence: { value: 5 } }],
+      ["SET", "3103020105", { set: { value: 5 } }],
+      ["CHOICE", "0101ff", { choice: { flag: true } }],
+      ["EXPLICIT", "a0053003020105", { explicit: { value: 5 } }],
+      ["primitive", "020105", { primitive: 5 }],
+    ])("parses the %s alternative", (_, encoded, expected) => {
+      const parsed = AsnConvert.parse(Buffer.from(encoded, "hex"), Choice);
+
+      expect(parsed).toEqual(expected);
+      expect(hex(AsnConvert.serialize(parsed))).toBe(encoded);
+    });
+
+    it("rejects a value matching no alternative", () => {
+      expect(() => AsnConvert.parse(Buffer.from("0c0161", "hex"), Choice)).toThrow("Data does not match to Choice ASN1 schema");
+    });
+
+    it("rejects an alternative with invalid content", () => {
+      // a SEQUENCE with a BOOLEAN instead of the INTEGER
+      expect(() => AsnConvert.parse(Buffer.from("30030101ff", "hex"), Choice)).toThrow("Data does not match to Struct ASN1 schema");
+    });
+  });
+
   describe("OPTIONAL field whose type is a CHOICE", () => {
     class Struct {
       @AsnProp({ type: AsnPropTypes.Integer })

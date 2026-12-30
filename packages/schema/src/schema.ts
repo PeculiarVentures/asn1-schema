@@ -81,7 +81,9 @@ export class AsnSchemaStorage {
       let asn1Item: asn1js.AsnSchemaType;
       // The parser validates the content of an untagged DEFAULT class
       const isUntaggedDefault = !item.optional && item.defaultValue !== undefined && !hasContext && !item.repeated;
-      if (typeof item.type === "number" || isConvertible(item.type) || isUntaggedDefault) {
+      // An ANY block would also match the alternatives declared after an untagged class
+      const isUntaggedAlternative = schema.type === AsnTypeTypes.Choice && !hasContext && !item.repeated;
+      if (typeof item.type === "number" || isConvertible(item.type) || isUntaggedDefault || isUntaggedAlternative) {
         asn1Item = this.createByTag(item.type, name);
       } else if (item.optional || implicit) {
         // For OPTIONAL and CONSTRUCTED properties we need to validate schema
